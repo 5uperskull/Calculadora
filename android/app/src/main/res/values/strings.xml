@@ -55,10 +55,10 @@ En la burbuja, con el WMS al frente, mantén pulsada la línea Objetivo del pane
     <string name="sin_peso">Sin peso en el código: %1$s</string>
     <string name="sin_lineas">Todavía no hay etiquetas</string>
     <string name="sin_cadena">Sin cadena</string>
-    <string name="perfil_trabajo">Perfil de trabajo</string>
     <string name="sin_perfil">No es etiqueta de %1$s: %2$s</string>
     <string name="perfil_error">%1$s: %2$s</string>
-    <string name="perfil_ya_enviada">%1$s: esa caja ya se envió</string>
+    <string name="perfil_burbuja">Perfil: %1$s  ⇄</string>
+    <string name="perfil_elegido">Ahora trabaja con %1$s</string>
     <string name="perfil_sin_campo">%1$s: no se envió. Deja el cursor en el campo del WMS</string>
     <string name="perfil_enviada">%1$s: enviado al WMS</string>
     <string name="perfil_esperando_peso">%1$s enviado · peso %2$s en espera</string>

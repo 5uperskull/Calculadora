@@ -275,7 +275,7 @@ Dos cadenas distintas **nunca se suman juntas**. Al abrir la burbuja se ve una f
 
 ### Perfiles de etiquetas de clientes
 
-La burbuja trabaja con **un solo perfil a la vez**, elegido en el menú: *Perfil de trabajo*. Viene con dos:
+La burbuja trabaja con **un solo perfil a la vez**, que el operario cambia en la burbuja abierta tocando la línea *Perfil: …  ⇄* (cada toque pasa al siguiente). Viene con dos:
 
 - **Suma de pesos (etiqueta propia 92)**: lo de siempre, suma el peso por artículo · lote · vencimiento.
 - **Red Cárnica / Minerva 51**: transforma la etiqueta del cliente y la envía al WMS.
@@ -297,7 +297,7 @@ Plantilla: `{articulo}` `{lote}` `{vence}` (AAMMDD) `{peso}` `{codigo}`. `{lote:
 → 02000004001001241727010310            04112026   peso 27.38
 ```
 
-Una caja ya enviada no se vuelve a enviar (el WMS la contaría doble). El Enter automático necesita Android 11 o superior.
+Enviar no suma: no hay aviso de duplicado ni de artículo incorrecto, ni cuenta en la burbuja. El Enter automático necesita Android 11 o superior.
 
 ### Insertar en dos momentos
 

@@ -102,8 +102,8 @@ class ProfilesActivity : AppCompatActivity() {
         col.addView(label("Perfiles de etiquetas", 22f, R.color.corp_navy, bold = true))
         col.addView(
             label(
-                "La burbuja trabaja con un solo perfil a la vez. El operario lo elige en el menú, " +
-                    "en «Perfil de trabajo». Toca un perfil de cliente para editarlo.",
+                "La burbuja trabaja con un solo perfil a la vez. El operario lo cambia en la burbuja, " +
+                    "tocando la línea «Perfil:». Toca un perfil de cliente para editarlo.",
                 13f, R.color.corp_muted
             ).apply { setPadding(0, dp(6), 0, dp(6)) }
         )
@@ -225,7 +225,7 @@ class ProfileEditActivity : AppCompatActivity() {
         col.addView(label(if (existing == null) "Nuevo perfil" else p.name, 22f, R.color.corp_navy, bold = true))
 
         col.addView(section("CÓMO SE RECONOCE"))
-        title(col, "Nombre", "Cómo aparece en el menú «Perfil de trabajo» y en los avisos de la burbuja.")
+        title(col, "Nombre", "Cómo aparece en la burbuja y en sus avisos.")
         name = input("Ej. Red Cárnica / Minerva 51", p.name).also { col.addView(it) }
 
         title(

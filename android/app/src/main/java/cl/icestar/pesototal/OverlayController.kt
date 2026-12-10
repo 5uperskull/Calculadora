@@ -55,6 +55,7 @@ class OverlayController(
     private val actionsRow: View = root.findViewById(R.id.actionsRow)
     private val manualValue: TextView = root.findViewById(R.id.manualValue)
     private val targetLine: TextView = root.findViewById(R.id.targetLine)
+    private val profileLine: TextView = root.findViewById(R.id.profileLine)
 
     /** Lo llena el servicio: apagar la burbuja es apagar el servicio. */
     var onExit: (() -> Unit)? = null
@@ -300,13 +301,6 @@ class OverlayController(
         wake()
     }
 
-    fun onAlreadySent(profile: String) {
-        status(ctx.getString(R.string.perfil_ya_enviada, profile))
-        buzz(BUZZ_DUP)
-        if (settings.sound) Voice.say(Voice.Clip.DUPLICADO)
-        wake()
-    }
-
     fun onSendFailed(profile: String) {
         status(ctx.getString(R.string.perfil_sin_campo, profile))
         buzz(BUZZ_DUP)
@@ -355,6 +349,7 @@ class OverlayController(
     private fun wireUp() {
         pill.setOnTouchListener(DragTouch())
         modeChip.setOnClickListener { toggleMode() }
+        profileLine.setOnClickListener { nextProfile() }
         btnInsert.setOnClickListener { insert() }
         root.findViewById<Button>(R.id.btnUndo).setOnClickListener {
             if (!tally.undo()) status(ctx.getString(R.string.nada_que_deshacer))
@@ -382,6 +377,17 @@ class OverlayController(
         }
     }
 
+    /** Cada toque pasa al siguiente perfil. ponytail: ciclo; lista si llegan a ser muchos. */
+    private fun nextProfile() {
+        val profiles = settings.profiles
+        val i = profiles.indexOfFirst { it.id == settings.activeProfile.id }
+        val next = profiles[(i + 1) % profiles.size]
+        settings.activeProfileId = next.id
+        render()
+        status(ctx.getString(R.string.perfil_elegido, next.name))
+        wake()
+    }
+
     private fun render() {
         val selected = selectedTotal
         val totalText = WeightParser.format(selected, settings.comma)
@@ -396,6 +402,7 @@ class OverlayController(
         val count = tally.count(settings.selection)
         countView.text = count.toString()
         summaryView.text = ctx.getString(R.string.resumen, count, totalText)
+        profileLine.text = ctx.getString(R.string.perfil_burbuja, settings.activeProfile.name)
         renderTargetLine(target, state)
 
         val duplicate = SystemClock.uptimeMillis() < duplicateUntil

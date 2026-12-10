@@ -159,21 +159,12 @@ class TallyService : Service() {
             else addToSum(kg, parsed.code, parsed.chain)
             return
         }
-        // Una caja ya enviada no se manda dos veces: el WMS la contaria doble.
-        if (tally.snapshot().any { !it.manual && it.code == parsed.code }) {
-            overlay?.onAlreadySent(parsed.profile.name)
-            return
-        }
+        // Enviar no es sumar: sin duplicado, articulo en pantalla ni cuenta.
         val weight = parsed.weightText?.takeIf { (parsed.kg ?: 0.0) > 0.0 }
         val auto = weight?.takeUnless { settings.manualWeight }
         if (!InsertAccessibilityService.sendLabel(parsed.output, auto, parsed.profile.weightScreenText)) {
             overlay?.onSendFailed(parsed.profile.name)
             return
-        }
-        // La burbuja lleva la cuenta de cajas y kilos recibidos por cadena.
-        parsed.kg?.let {
-            tally.add(it, parsed.code, parsed.chain)
-            settings.selection = parsed.chain
         }
         overlay?.onLabelSent(parsed.profile.name, weight, auto == null && weight != null)
     }
