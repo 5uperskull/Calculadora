@@ -55,6 +55,17 @@ En la burbuja, con el WMS al frente, mantén pulsada la línea Objetivo del pane
     <string name="sin_peso">Sin peso en el código: %1$s</string>
     <string name="sin_lineas">Todavía no hay etiquetas</string>
     <string name="sin_cadena">Sin cadena</string>
+    <string name="sin_perfil">Ningún perfil reconoce: %1$s</string>
+    <string name="perfil_error">%1$s: %2$s</string>
+    <string name="perfil_ya_enviada">%1$s: esa caja ya se envió</string>
+    <string name="perfil_sin_campo">%1$s: no se envió. Deja el cursor en el campo del WMS</string>
+    <string name="perfil_enviada">%1$s: enviado al WMS</string>
+    <string name="perfil_esperando_peso">%1$s enviado · peso %2$s en espera</string>
+    <string name="perfil_peso_manual">%1$s enviado · teclea el peso: %2$s</string>
+    <string name="perfil_peso_escrito">Peso %1$s escrito</string>
+    <string name="perfil_peso_sin_enter">Peso %1$s escrito: confirma con Enter</string>
+    <string name="perfil_error_wms">El WMS avisó \"%1$s\": no se escribió el peso</string>
+    <string name="perfil_sin_pantalla_peso">No llegó la pantalla del peso: tecléalo a mano</string>
     <string name="cadena_articulo">Artículo  %1$s</string>
     <string name="cadena_lote">Lote  %1$s</string>
     <string name="cadena_vence">Vence  %1$s</string>

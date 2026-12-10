@@ -4,12 +4,16 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+
+/** Como termino el paso 2 (el peso) de una etiqueta de cliente. */
+enum class SendStep { WRITTEN, WRITTEN_NO_ENTER, ERROR_SCREEN, TIMEOUT }
 
 /**
  * Escribe el total en el campo enfocado y, si se activa, lee el peso pedido de
@@ -29,6 +33,14 @@ class InsertAccessibilityService : AccessibilityService() {
     private val worker = HandlerThread("peso-lectura").apply { start() }
     private val background = Handler(worker.looper)
     private val scan = Runnable { scanForTarget() }
+    private val checkWeight = Runnable { checkWeightScreen() }
+    private val weightTimeout = Runnable { finishSend(SendStep.TIMEOUT, "") }
+
+    /** Peso que espera la pantalla del peso tras enviar el codigo de un cliente. */
+    private class Pending(val code: String, val weight: String, val screenText: String)
+
+    @Volatile
+    private var pending: Pending? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -38,6 +50,8 @@ class InsertAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         background.removeCallbacks(scan)
+        background.removeCallbacks(checkWeight)
+        background.removeCallbacks(weightTimeout)
         worker.quitSafely()
         if (instance === this) instance = null
         super.onDestroy()
@@ -46,6 +60,14 @@ class InsertAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
         val settings = PesoApp.instance.settings
+        // Esperando la pantalla del peso: cada cambio del WMS se revisa, y la
+        // lectura del objetivo no estorba mientras tanto.
+        if (pending != null) {
+            if (event.packageName?.toString() == packageName) return
+            background.removeCallbacks(checkWeight)
+            background.postDelayed(checkWeight, WEIGHT_SETTLE_MS)
+            return
+        }
         if (!settings.readsScreen) return
 
         val pkg = event.packageName?.toString().orEmpty()
@@ -131,6 +153,51 @@ class InsertAccessibilityService : AccessibilityService() {
         if (done) cleared = node
     }
 
+    private fun awaitWeight(code: String, weight: String, screenText: String) {
+        background.post {
+            pending = Pending(code, weight, screenText)
+            applyScope(true)
+            background.removeCallbacks(weightTimeout)
+            background.postDelayed(weightTimeout, WEIGHT_TIMEOUT_MS)
+            background.postDelayed(checkWeight, WEIGHT_SETTLE_MS)
+        }
+    }
+
+    /**
+     * Corre en el hilo de fondo tras cada cambio del WMS. Un error en pantalla
+     * cancela: el peso NUNCA se escribe encima de un aviso. La pantalla del
+     * peso se reconoce porque trae su texto y el cursor ya no esta sobre el
+     * codigo recien enviado.
+     */
+    private fun checkWeightScreen() {
+        val p = pending ?: return
+        val texts = readScreenTexts(120)
+        val error = texts.firstOrNull { t -> ERROR_WORDS.any { t.contains(it, ignoreCase = true) } }
+        if (error != null) {
+            finishSend(SendStep.ERROR_SCREEN, error)
+            return
+        }
+        if (p.screenText.isNotBlank() && texts.none { it.contains(p.screenText, ignoreCase = true) }) return
+        val node = findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return
+        if (!node.isEditable || node.text?.toString() == p.code) return
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, p.weight)
+        }
+        val written = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) ||
+            pasteInto(this, node, p.weight)
+        if (!written) return
+        finishSend(if (pressEnter(node)) SendStep.WRITTEN else SendStep.WRITTEN_NO_ENTER, p.weight)
+    }
+
+    private fun finishSend(step: SendStep, detail: String) {
+        if (pending == null) return
+        pending = null
+        background.removeCallbacks(checkWeight)
+        background.removeCallbacks(weightTimeout)
+        applyScope(PesoApp.instance.settings.readsScreen)
+        main.post { onSendStep?.invoke(step, detail) }
+    }
+
     override fun onInterrupt() = Unit
 
     companion object {
@@ -146,6 +213,44 @@ class InsertAccessibilityService : AccessibilityService() {
         var onArticleDetected: ((String) -> Unit)? = null
 
         private const val SCAN_DEBOUNCE_MS = 600L
+
+        /** Espera tras un cambio de pantalla antes de mirar: el foco se asienta. */
+        private const val WEIGHT_SETTLE_MS = 200L
+
+        /** Sin pantalla del peso en este plazo, se cancela y se avisa. */
+        private const val WEIGHT_TIMEOUT_MS = 4000L
+
+        /** Avisos del WMS que cancelan el peso pendiente. */
+        private val ERROR_WORDS = listOf(
+            "no existe", "mal formatead", "error", "exceso", "inválid", "invalid", "no pertenece"
+        )
+
+        /** Lo llena TallyService: el resultado del peso pendiente va a la burbuja. */
+        var onSendStep: ((SendStep, String) -> Unit)? = null
+
+        /**
+         * Paso 1 de una etiqueta de cliente: escribe el codigo transformado en
+         * el campo del WMS y confirma con Enter. Si trae peso, queda esperando
+         * la pantalla del peso (paso 2).
+         *
+         * @return false si no hay campo con el cursor o no se pudo confirmar.
+         */
+        fun sendLabel(code: String, weight: String?, screenText: String): Boolean {
+            val svc = instance ?: return false
+            if (!setFocusedText(code)) return false
+            val node = svc.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            if (node == null || !pressEnter(node)) return false
+            if (weight != null) svc.awaitWeight(code, weight, screenText)
+            return true
+        }
+
+        /**
+         * Enter del teclado sobre el campo. Existe desde Android 11, que es lo
+         * que traen las Zebra MC3401; en uno mas viejo no hay forma limpia.
+         */
+        private fun pressEnter(node: AccessibilityNodeInfo): Boolean =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
 
         /**
          * Amplia o reduce el alcance en caliente. Declarado en XML solo escucha

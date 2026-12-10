@@ -43,6 +43,17 @@
             android:name=".TallyService"
             android:exported="false" />
 
+        <activity
+            android:name=".ProfilesActivity"
+            android:exported="false"
+            android:theme="@style/Theme.PesoTotal.Ajustes" />
+
+        <activity
+            android:name=".ProfileEditActivity"
+            android:exported="false"
+            android:theme="@style/Theme.PesoTotal.Ajustes"
+            android:windowSoftInputMode="adjustResize" />
+
         <service
             android:name=".InsertAccessibilityService"
             android:exported="true"

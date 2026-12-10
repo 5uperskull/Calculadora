@@ -53,6 +53,7 @@ class TallyService : Service() {
         }
         InsertAccessibilityService.onTargetDetected = { kg -> overlay?.onTargetDetected(kg) }
         InsertAccessibilityService.onArticleDetected = { a -> overlay?.onArticleDetected(a) }
+        InsertAccessibilityService.onSendStep = { step, detail -> overlay?.onSendStep(step, detail) }
         cameraHandler = { raw -> onScan(raw, fromCamera = true) }
         settingsChanged = { overlay?.refresh() }
 
@@ -79,6 +80,7 @@ class TallyService : Service() {
         isRunning = false
         InsertAccessibilityService.onTargetDetected = null
         InsertAccessibilityService.onArticleDetected = null
+        InsertAccessibilityService.onSendStep = null
         cameraHandler = null
         settingsChanged = null
         Voice.stop()
@@ -130,13 +132,62 @@ class TallyService : Service() {
         // En modo WMS el codigo del lector es del WMS: no lo tocamos.
         if (!settings.sumMode && !fromCamera) return
 
-        val result = WeightParser.parse(raw, settings.offset, settings.len)
-        if (result == null) {
-            overlay?.onScanRejected(WeightParser.clean(raw))
+        // Primero los perfiles de clientes, en orden; la etiqueta propia al
+        // final, porque su lectura de respaldo calzaria con cualquier codigo.
+        val profiles = settings.profiles
+        val code = WeightParser.clean(raw)
+        when (val outcome = ProfileEngine.identify(profiles, code)) {
+            is ProfileEngine.Outcome.Ok -> {
+                onClientLabel(outcome.parsed)
+                return
+            }
+            is ProfileEngine.Outcome.Bad -> {
+                overlay?.onProfileError(outcome.profile.name, outcome.reason)
+                return
+            }
+            ProfileEngine.Outcome.NoMatch -> Unit
+        }
+        if (profiles.none { it.isOwn && it.enabled }) {
+            overlay?.onNoProfile(code)
             return
         }
-        val chain = Label.parse(result.code)?.key.orEmpty()
-        val repeated = !tally.add(result.kg, result.code, chain)
+
+        val result = WeightParser.parse(raw, settings.offset, settings.len)
+        if (result == null) {
+            overlay?.onScanRejected(code)
+            return
+        }
+        addToSum(result.kg, result.code, Label.parse(result.code)?.key.orEmpty())
+    }
+
+    private fun onClientLabel(parsed: ProfileEngine.Parsed) {
+        if (parsed.profile.action == LabelProfile.Action.SUMAR) {
+            val kg = parsed.kg
+            if (kg == null || kg <= 0.0) overlay?.onScanRejected(parsed.code)
+            else addToSum(kg, parsed.code, parsed.chain)
+            return
+        }
+        // Una caja ya enviada no se manda dos veces: el WMS la contaria doble.
+        if (tally.snapshot().any { !it.manual && it.code == parsed.code }) {
+            overlay?.onAlreadySent(parsed.profile.name)
+            return
+        }
+        val weight = parsed.weightText?.takeIf { (parsed.kg ?: 0.0) > 0.0 }
+        val auto = weight?.takeUnless { settings.manualWeight }
+        if (!InsertAccessibilityService.sendLabel(parsed.output, auto, parsed.profile.weightScreenText)) {
+            overlay?.onSendFailed(parsed.profile.name)
+            return
+        }
+        // La burbuja lleva la cuenta de cajas y kilos recibidos por cadena.
+        parsed.kg?.let {
+            tally.add(it, parsed.code, parsed.chain)
+            settings.selection = parsed.chain
+        }
+        overlay?.onLabelSent(parsed.profile.name, weight, auto == null && weight != null)
+    }
+
+    private fun addToSum(kg: Double, code: String, chain: String) {
+        val repeated = !tally.add(kg, code, chain)
 
         // Con articulo pedido en pantalla la suma es la de ese articulo, sea
         // cual sea el lote; otro articulo queda en su propia cadena y avisa.
@@ -151,7 +202,7 @@ class TallyService : Service() {
         } else {
             settings.selection = chain
         }
-        if (repeated) overlay?.onDuplicate() else overlay?.onScanAdded(result.kg)
+        if (repeated) overlay?.onDuplicate() else overlay?.onScanAdded(kg)
     }
 
     // ------------------------------------------------------------- notificacion

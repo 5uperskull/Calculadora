@@ -282,6 +282,74 @@ class OverlayController(
         wake()
     }
 
+    // ------------------------------------------------- etiquetas de clientes
+
+    /** Ningun perfil activo reconoce el codigo y la etiqueta propia esta apagada. */
+    fun onNoProfile(code: String) {
+        status(ctx.getString(R.string.sin_perfil, code))
+        buzz(BUZZ_DUP)
+        if (settings.sound) Voice.say(Voice.Clip.SIN_PESO)
+        wake()
+    }
+
+    /** Calzo el perfil por largo e inicio, pero un dato no se pudo leer. */
+    fun onProfileError(profile: String, reason: String) {
+        status(ctx.getString(R.string.perfil_error, profile, reason))
+        buzz(BUZZ_DUP)
+        if (settings.sound) Voice.say(Voice.Clip.SIN_PESO)
+        wake()
+    }
+
+    fun onAlreadySent(profile: String) {
+        status(ctx.getString(R.string.perfil_ya_enviada, profile))
+        buzz(BUZZ_DUP)
+        if (settings.sound) Voice.say(Voice.Clip.DUPLICADO)
+        wake()
+    }
+
+    fun onSendFailed(profile: String) {
+        status(ctx.getString(R.string.perfil_sin_campo, profile))
+        buzz(BUZZ_DUP)
+        wake()
+    }
+
+    /** Paso 1 hecho: el codigo del cliente entro al WMS. */
+    fun onLabelSent(profile: String, weight: String?, manual: Boolean) {
+        status(
+            when {
+                weight == null -> ctx.getString(R.string.perfil_enviada, profile)
+                manual -> ctx.getString(R.string.perfil_peso_manual, profile, weight)
+                else -> ctx.getString(R.string.perfil_esperando_peso, profile, weight)
+            }
+        )
+        buzz(BUZZ_OK)
+        wake()
+    }
+
+    /** Paso 2: como termino el peso pendiente. */
+    fun onSendStep(step: SendStep, detail: String) {
+        when (step) {
+            SendStep.WRITTEN -> {
+                status(ctx.getString(R.string.perfil_peso_escrito, detail))
+                buzz(BUZZ_OK)
+            }
+            SendStep.WRITTEN_NO_ENTER -> {
+                status(ctx.getString(R.string.perfil_peso_sin_enter, detail))
+                buzz(BUZZ_DUP)
+            }
+            SendStep.ERROR_SCREEN -> {
+                status(ctx.getString(R.string.perfil_error_wms, detail))
+                buzz(BUZZ_OVER)
+                if (settings.sound) Voice.say(Voice.Clip.EXCEDIDO)
+            }
+            SendStep.TIMEOUT -> {
+                status(ctx.getString(R.string.perfil_sin_pantalla_peso))
+                buzz(BUZZ_DUP)
+            }
+        }
+        wake()
+    }
+
     // ------------------------------------------------------------- interfaz
 
     private fun wireUp() {

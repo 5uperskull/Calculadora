@@ -266,6 +266,49 @@
                     android:layout_height="48dp"
                     android:minWidth="64dp" />
             </LinearLayout>
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:layout_marginStart="16dp"
+                android:background="@color/corp_border" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:minHeight="72dp"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="12dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Peso manual (respaldo)"
+                        android:textColor="@color/corp_navy"
+                        android:textSize="17sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="Etiquetas de clientes: se envía el código y tú tecleas el peso"
+                        android:textColor="@color/corp_muted"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/swManual"
+                    android:layout_width="wrap_content"
+                    android:layout_height="48dp"
+                    android:minWidth="64dp" />
+            </LinearLayout>
         </LinearLayout>
 
         <LinearLayout
@@ -589,6 +632,16 @@
             android:textColor="@color/white"
             android:textSize="14sp"
             android:textStyle="bold" />
+        <Button
+            android:id="@+id/btnProfiles"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_button_light"
+            android:text="Perfiles de etiquetas de clientes"
+            android:textAllCaps="false"
+            android:textColor="@color/corp_navy"
+            android:textSize="14sp" />
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

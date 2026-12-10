@@ -63,4 +63,6 @@ dependencies {
     // Escaner por camara de Play Services: sin permiso de camara ni UI propia.
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     testImplementation("junit:junit:4.13.2")
+    // org.json de verdad en los tests: el de android.jar es un stub vacio.
+    testImplementation("org.json:json:20231013")
 }

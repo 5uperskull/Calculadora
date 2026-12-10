@@ -273,6 +273,27 @@ Dos cadenas distintas **nunca se suman juntas**. Al abrir la burbuja se ve una f
 
 **Con el artículo en pantalla:** si la lectura de pantalla encuentra `Artículo: XXXX - descripción`, la suma pasa a ser la de ese artículo, con todos sus lotes. Una etiqueta de otro artículo queda en su propia fila, no suma y avisa en amarillo con vibración doble.
 
+### Perfiles de etiquetas de clientes
+
+En modo **SUMA** cada escaneo se compara con los perfiles activos, de arriba hacia abajo; manda el primero que calce (por largo exacto y/o inicio). La **etiqueta propia (92 + peso)** es un perfil más, siempre el último, y se puede apagar.
+
+Cada perfil hace una de dos cosas:
+
+- **Sumar el peso** en la burbuja, como la etiqueta propia, consolidado por artículo · lote · vencimiento.
+- **Enviar al WMS**: arma el código que el WMS entiende con la plantilla, lo escribe en el campo con el cursor y confirma con Enter. Si la etiqueta trae peso, espera hasta 4 s la pantalla del peso (la reconoce por su texto, por defecto "peso") y lo escribe con Enter. Si el WMS muestra un error ("no existe", "mal formateada", "error"…) **no escribe el peso** y avisa. Con **Peso manual (respaldo)** encendido en el menú, solo envía el código y la burbuja muestra el peso para teclearlo.
+
+Se configuran en *Configuración avanzada → Perfiles de etiquetas de clientes*: posiciones de cada dato (desde/largo, contando desde 1), peso (últimos N dígitos y decimales), fechas (lote como fecha + días de vida útil, o vencimiento escrito) y la plantilla de salida. **Probar** muestra lo que se leería con una etiqueta real. *Compartir perfiles* / *Pegar perfiles copiados* los pasan de un terminal a otro.
+
+Plantilla: `{serie}` `{articulo}` `{lote}` `{vence}` (AAMMDD) `{peso}` `{codigo}`. `{lote:20}` rellena con espacios a la izquierda hasta 20; `{articulo:014}` con ceros hasta 14. Ejemplo de fábrica, Red Cárnica / Minerva (51 dígitos, empieza con `3000`):
+
+```text
+#21{serie:20}02{articulo:014}17{vence}10{lote:20}
+300069800701300859400100124010273804112026060000800
+→ #21  30006980070130085902000004001001241727010310            04112026   peso 27.38
+```
+
+Una caja ya enviada no se vuelve a enviar (el WMS la contaría doble). El Enter automático necesita Android 11 o superior.
+
 ### Insertar en dos momentos
 
 El WMS pide el peso, lo procesa, y lo vuelve a pedir. Por eso la suma **no se

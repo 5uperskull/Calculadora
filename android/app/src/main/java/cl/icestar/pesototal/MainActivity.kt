@@ -35,6 +35,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swBubble: SwitchCompat
     private lateinit var swTwoInserts: SwitchCompat
     private lateinit var swCamera: SwitchCompat
+    private lateinit var swManual: SwitchCompat
     private lateinit var permCard: View
     private lateinit var permText: TextView
     private lateinit var advanced: View
@@ -74,6 +75,7 @@ class MainActivity : AppCompatActivity() {
         swBubble = findViewById(R.id.swBubble)
         swTwoInserts = findViewById(R.id.swTwoInserts)
         swCamera = findViewById(R.id.swCamera)
+        swManual = findViewById(R.id.swManual)
         permCard = findViewById(R.id.permCard)
         permText = findViewById(R.id.permText)
         advanced = findViewById(R.id.advanced)
@@ -142,6 +144,11 @@ class MainActivity : AppCompatActivity() {
             if (syncing) return@setOnCheckedChangeListener
             s.cameraEnabled = on
             TallyService.notifySettingsChanged()
+        }
+        // Se lee en cada escaneo: no hace falta avisarle a la burbuja.
+        swManual.setOnCheckedChangeListener { _, on ->
+            if (syncing) return@setOnCheckedChangeListener
+            s.manualWeight = on
         }
         findViewById<Button>(R.id.btnOverlay).setOnClickListener {
             startActivity(
@@ -213,6 +220,9 @@ class MainActivity : AppCompatActivity() {
             extra.setText(Settings.HONEYWELL_EXTRA)
         }
         findViewById<Button>(R.id.btnSave).setOnClickListener { save() }
+        findViewById<Button>(R.id.btnProfiles).setOnClickListener {
+            startActivity(Intent(this, ProfilesActivity::class.java))
+        }
         findViewById<Button>(R.id.btnTest).setOnClickListener { runTest() }
         findViewById<Button>(R.id.btnReadScreen).setOnClickListener { readScreen() }
         findViewById<Button>(R.id.btnTestVoice).setOnClickListener {
@@ -338,6 +348,7 @@ class MainActivity : AppCompatActivity() {
         swBubble.isChecked = TallyService.isRunning
         swTwoInserts.isChecked = s.insertsPerTask > 1
         swCamera.isChecked = s.cameraEnabled
+        swManual.isChecked = s.manualWeight
         syncing = false
 
         // La tarjeta de permisos solo existe cuando falta algo, y solo con el

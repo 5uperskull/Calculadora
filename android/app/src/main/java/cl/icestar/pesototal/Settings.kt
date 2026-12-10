@@ -122,6 +122,26 @@ class Settings(ctx: Context) {
     /** Alguna de las dos lecturas de pantalla esta encendida. */
     val readsScreen: Boolean get() = screenTarget || screenArticleRead
 
+    /** Perfiles de etiquetas de clientes, en JSON. "" = los de fabrica. */
+    var profilesJson: String
+        get() = str("profiles", "")
+        set(v) = put("profiles", v)
+
+    /** Siempre con la etiqueta propia al final. Un JSON roto vuelve a fabrica. */
+    var profiles: List<LabelProfile>
+        get() = ProfileStore.decodeOrDefaults(profilesJson)
+        set(v) {
+            profilesJson = ProfileStore.encode(v)
+        }
+
+    /**
+     * Respaldo: la app envia el codigo del cliente pero NO escribe el peso; el
+     * operario lo teclea (por ejemplo, si pesa en bascula).
+     */
+    var manualWeight: Boolean
+        get() = p.getBoolean("manualWeight", false)
+        set(v) = put("manualWeight", v)
+
     /** Texto de la pantalla del WMS que precede al peso pedido. */
     var targetAnchor: String
         get() = str("targetAnchor", TargetScraper.DEFAULT_ANCHOR)
