@@ -134,6 +134,15 @@ class Settings(ctx: Context) {
             profilesJson = ProfileStore.encode(v)
         }
 
+    /** Perfil con el que trabaja la burbuja en SUMA. Por defecto, la suma de siempre. */
+    var activeProfileId: String
+        get() = str("activeProfile", LabelProfile.OWN_ID)
+        set(v) = put("activeProfile", v)
+
+    /** Si el perfil elegido se borro, vuelve a la suma de siempre. */
+    val activeProfile: LabelProfile
+        get() = profiles.firstOrNull { it.id == activeProfileId } ?: LabelProfile.own()
+
     /**
      * Respaldo: la app envia el codigo del cliente pero NO escribe el peso; el
      * operario lo teclea (por ejemplo, si pesa en bascula).

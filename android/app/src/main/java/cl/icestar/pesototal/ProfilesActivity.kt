@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.InputType
-import android.view.Gravity
 import android.view.View
 import android.widget.Button
 import android.widget.CheckBox
@@ -54,8 +53,14 @@ private fun Context.label(value: String, size: Float, color: Int, bold: Boolean 
 private fun Context.section(value: String) =
     label(value, 12f, R.color.corp_muted, bold = true).apply {
         letterSpacing = 0.08f
-        setPadding(0, dp(18), 0, dp(4))
+        setPadding(0, dp(22), 0, dp(2))
     }
+
+/** Titulo de un campo y, debajo, para que sirve. */
+private fun Context.title(col: LinearLayout, name: String, help: String) {
+    col.addView(label(name, 14f, R.color.corp_navy, bold = true).apply { setPadding(0, dp(12), 0, 0) })
+    col.addView(label(help, 12f, R.color.corp_muted))
+}
 
 private fun Context.button(value: String, primary: Boolean, onClick: () -> Unit) =
     Button(this).apply {
@@ -84,7 +89,7 @@ private fun Context.input(hint: String, value: String, numeric: Boolean = false,
 
 private fun Context.toast(value: String) = Toast.makeText(this, value, Toast.LENGTH_LONG).show()
 
-/** Lista de perfiles: activar, ordenar por prioridad, editar, copiar a otro terminal. */
+/** Lista de perfiles: editar, agregar, copiar a otro terminal. */
 class ProfilesActivity : AppCompatActivity() {
 
     private lateinit var s: Settings
@@ -97,8 +102,8 @@ class ProfilesActivity : AppCompatActivity() {
         col.addView(label("Perfiles de etiquetas", 22f, R.color.corp_navy, bold = true))
         col.addView(
             label(
-                "En modo SUMA cada escaneo se reconoce con el primer perfil activo que calce, " +
-                    "de arriba hacia abajo. La etiqueta propia va siempre al final.",
+                "La burbuja trabaja con un solo perfil a la vez. El operario lo elige en el menú, " +
+                    "en «Perfil de trabajo». Toca un perfil de cliente para editarlo.",
                 13f, R.color.corp_muted
             ).apply { setPadding(0, dp(6), 0, dp(6)) }
         )
@@ -118,60 +123,34 @@ class ProfilesActivity : AppCompatActivity() {
 
     private fun render() {
         list.removeAllViews()
-        s.profiles.forEachIndexed { index, p -> list.addView(row(p, index)) }
+        val active = s.activeProfile.id
+        s.profiles.forEach { list.addView(row(it, it.id == active)) }
     }
 
-    private fun row(p: LabelProfile, index: Int): View {
+    private fun row(p: LabelProfile, active: Boolean): View {
         val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_card_light)
-            setPadding(dp(12), dp(8), dp(4), dp(8))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(8) }
         }
-        val texts = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, WRAP, 1f)
-        }
-        texts.addView(label(p.name, 16f, R.color.corp_navy, bold = true))
-        texts.addView(label(describe(p), 12f, R.color.corp_muted))
-        row.addView(texts)
-        // Subir de prioridad: solo entre clientes; la propia no se mueve.
-        if (!p.isOwn && index > 0) {
-            val up = Button(this).apply {
-                text = "▲"
-                setBackgroundResource(R.drawable.bg_button_light)
-                setOnClickListener { moveUp(p.id) }
-            }
-            row.addView(up, LinearLayout.LayoutParams(dp(44), dp(40)))
-        }
-        row.addView(CheckBox(this).apply {
-            isChecked = p.enabled
-            setOnCheckedChangeListener { _, on ->
-                s.profiles = s.profiles.map { if (it.id == p.id) it.copy(enabled = on) else it }
-            }
-        })
+        row.addView(label((if (active) "● " else "") + p.name, 16f, R.color.corp_navy, bold = true))
+        row.addView(label(describe(p, active), 12f, R.color.corp_muted))
         if (!p.isOwn) row.setOnClickListener { edit(p.id) }
         return row
     }
 
-    private fun describe(p: LabelProfile): String {
-        if (p.isOwn) return "Suma el peso de la etiqueta 92 (lo de siempre)"
-        val parts = mutableListOf(
-            if (p.action == LabelProfile.Action.ENVIAR) "Envía al WMS" else "Suma el peso"
-        )
-        if (p.length > 0) parts += "${p.length} caracteres"
-        if (p.prefix.isNotEmpty()) parts += "empieza con ${p.prefix}"
+    private fun describe(p: LabelProfile, active: Boolean): String {
+        val parts = mutableListOf<String>()
+        if (active) parts += "En uso"
+        if (p.isOwn) {
+            parts += "Suma el peso de la etiqueta 92 (lo de siempre)"
+        } else {
+            parts += if (p.action == LabelProfile.Action.ENVIAR) "Envía al WMS" else "Suma el peso"
+            if (p.length > 0) parts += "${p.length} caracteres"
+            if (p.prefix.isNotEmpty()) parts += "empieza con ${p.prefix}"
+        }
         return parts.joinToString(" · ")
-    }
-
-    private fun moveUp(profileId: String) {
-        val profiles = s.profiles.toMutableList()
-        val i = profiles.indexOfFirst { it.id == profileId }
-        if (i <= 0) return
-        profiles.add(i - 1, profiles.removeAt(i))
-        s.profiles = profiles
-        render()
     }
 
     private fun edit(profileId: String?) {
@@ -218,7 +197,6 @@ class ProfileEditActivity : AppCompatActivity() {
     private var existing: LabelProfile? = null
 
     private lateinit var name: EditText
-    private lateinit var enabled: CheckBox
     private lateinit var sum: RadioButton
     private lateinit var length: EditText
     private lateinit var prefix: EditText
@@ -228,6 +206,7 @@ class ProfileEditActivity : AppCompatActivity() {
     private lateinit var comma: CheckBox
     private lateinit var lotFormat: EditText
     private lateinit var expiryFormat: EditText
+    private lateinit var omit: EditText
     private lateinit var template: EditText
     private lateinit var screenText: EditText
     private lateinit var test: EditText
@@ -246,11 +225,14 @@ class ProfileEditActivity : AppCompatActivity() {
         col.addView(label(if (existing == null) "Nuevo perfil" else p.name, 22f, R.color.corp_navy, bold = true))
 
         col.addView(section("CÓMO SE RECONOCE"))
-        name = input("Nombre del cliente o etiqueta", p.name).also { col.addView(it) }
-        enabled = CheckBox(this).apply {
-            text = "Activo"
-            isChecked = p.enabled
-        }.also { col.addView(it) }
+        title(col, "Nombre", "Cómo aparece en el menú «Perfil de trabajo» y en los avisos de la burbuja.")
+        name = input("Ej. Red Cárnica / Minerva 51", p.name).also { col.addView(it) }
+
+        title(
+            col, "Qué hace con la etiqueta",
+            "Enviar al WMS: arma un código nuevo con la plantilla, lo escribe en el WMS y luego escribe el peso. " +
+                "Sumar: lee el peso y lo acumula en la burbuja, como la etiqueta propia."
+        )
         val send = RadioButton(this).apply {
             text = "Enviar al WMS (transformar el código)"
             id = View.generateViewId()
@@ -264,55 +246,101 @@ class ProfileEditActivity : AppCompatActivity() {
         group.addView(sum)
         group.check(if (p.action == LabelProfile.Action.SUMAR) sum.id else send.id)
         col.addView(group)
-        length = input("Largo exacto del código (vacío = cualquiera)", num(p.length), numeric = true)
-            .also { col.addView(it) }
-        prefix = input("Empieza con (opcional)", p.prefix, mono = true).also { col.addView(it) }
 
-        col.addView(section("POSICIONES (DESDE = PRIMER CARÁCTER, CONTANDO DESDE 1)"))
-        sliceRow(col, "serie", "Serie de la caja", p.serial)
-        sliceRow(col, "articulo", "Artículo", p.article)
-        sliceRow(col, "peso", "Peso", p.weight)
-        sliceRow(col, "lote", "Lote", p.lot)
-        sliceRow(col, "diasVida", "Días de vida útil", p.shelfDays)
-        sliceRow(col, "vence", "Vencimiento escrito en la etiqueta", p.expiry)
+        title(
+            col, "Largo exacto",
+            "Cuántos caracteres tiene la etiqueta. Si se escanea una de otro largo, la burbuja la rechaza. " +
+                "Vacío = no se revisa el largo."
+        )
+        length = input("Ej. 51", num(p.length), numeric = true).also { col.addView(it) }
+
+        title(
+            col, "Empieza con",
+            "Caracteres fijos con que empiezan siempre las etiquetas de este cliente. Evita confundirlas " +
+                "con otras del mismo largo. Vacío = no se revisa."
+        )
+        prefix = input("Ej. 3000", p.prefix, mono = true).also { col.addView(it) }
+
+        col.addView(section("DÓNDE ESTÁ CADA DATO EN LA ETIQUETA"))
+        col.addView(
+            label(
+                "Desde = número del primer carácter del dato (el primero de la etiqueta es 1). " +
+                    "Largo = cuántos caracteres ocupa. Deja vacío lo que la etiqueta no trae. " +
+                    "Usa «Probar» abajo para comprobarlo.",
+                12f, R.color.corp_muted
+            )
+        )
+        sliceRow(col, "articulo", "Artículo", "Código del producto. Va en {articulo} y agrupa la suma.", p.article)
+        sliceRow(col, "peso", "Peso", "Tramo donde viene el peso, sin coma ni punto.", p.weight)
+        sliceRow(col, "lote", "Lote", "Va en {lote}. Si es una fecha, sirve para calcular el vencimiento.", p.lot)
+        sliceRow(
+            col, "diasVida", "Días de vida útil",
+            "Días que dura el producto desde la fecha del lote. Con esto se calcula el vencimiento.", p.shelfDays
+        )
+        sliceRow(
+            col, "vence", "Vencimiento escrito",
+            "Solo si la etiqueta trae la fecha de vencimiento. Si está, manda sobre lote + días.", p.expiry
+        )
 
         col.addView(section("PESO"))
-        weightLast = input("Tomar solo los últimos N dígitos (vacío = todos)", num(p.weightLastDigits), numeric = true)
-            .also { col.addView(it) }
-        weightDecimals = input("Decimales del peso (2: 02738 = 27,38)", p.weightDecimals.toString(), numeric = true)
-            .also { col.addView(it) }
+        title(
+            col, "Tomar solo los últimos dígitos",
+            "Si el tramo del peso trae ceros o datos de relleno adelante, toma solo los últimos N. " +
+                "Ej.: tramo 0102738 con 5 = 02738. Vacío = todo el tramo."
+        )
+        weightLast = input("Ej. 5", num(p.weightLastDigits), numeric = true).also { col.addView(it) }
+        title(col, "Decimales", "Cuántos de esos dígitos son decimales. 02738 con 2 = 27,38 kg.")
+        weightDecimals = input("Ej. 2", p.weightDecimals.toString(), numeric = true).also { col.addView(it) }
         comma = CheckBox(this).apply {
             text = "El WMS recibe el peso con coma (27,38) en vez de punto (27.38)"
             isChecked = p.decimalComma
         }.also { col.addView(it) }
 
         col.addView(section("FECHAS"))
-        lotFormat = input("El lote es una fecha con formato… (ej. ddMMyyyy; vacío si no)", p.lotDateFormat, mono = true)
-            .also { col.addView(it) }
-        expiryFormat = input("Formato del vencimiento escrito (ej. yyMMdd)", p.expiryFormat, mono = true)
-            .also { col.addView(it) }
-        col.addView(
-            label(
-                "Si la etiqueta no trae vencimiento, se calcula: fecha del lote + días de vida útil.",
-                12f, R.color.corp_muted
-            )
+        title(
+            col, "Formato de la fecha del lote",
+            "Solo si el lote es una fecha. dd = día, MM = mes, yyyy = año con 4 dígitos, yy = con 2. " +
+                "Ej.: 04112026 es ddMMyyyy. Vacío = el lote no es fecha."
         )
+        lotFormat = input("Ej. ddMMyyyy", p.lotDateFormat, mono = true).also { col.addView(it) }
+        title(
+            col, "Formato del vencimiento escrito",
+            "Cómo viene escrita la fecha de vencimiento en la etiqueta. Ej.: 270103 es yyMMdd. " +
+                "Al WMS siempre se envía como AAMMDD."
+        )
+        expiryFormat = input("Ej. yyMMdd", p.expiryFormat, mono = true).also { col.addView(it) }
 
-        col.addView(section("ENVÍO AL WMS"))
-        template = input("Plantilla del código para el WMS", p.template, mono = true).also { col.addView(it) }
-        col.addView(
-            label(
-                "Usa {serie} {articulo} {lote} {vence} {peso} {codigo}. " +
-                    "{lote:20} rellena con espacios a la izquierda hasta 20; " +
-                    "{articulo:014} rellena con ceros hasta 14. El vencimiento sale como AAMMDD.",
-                12f, R.color.corp_muted
-            )
+        col.addView(section("LO QUE RECIBE EL WMS"))
+        title(
+            col, "Plantilla",
+            "Texto exacto que se escribe en el WMS. Lo que está fuera de llaves se copia tal cual " +
+                "(ej. 02, 17 y 10 son identificadores GS1). Datos: {articulo} {lote} {vence} {peso} {codigo}. " +
+                "{articulo:014} rellena con ceros a la izquierda hasta 14; {lote:20} rellena con espacios hasta 20. " +
+                "{codigo} es la etiqueta original completa, menos lo que se omita abajo."
         )
-        screenText = input("Texto de la pantalla donde el WMS pide el peso", p.weightScreenText)
+        template = input("Ej. 02{articulo:014}17{vence}10{lote:20}", p.template, mono = true)
             .also { col.addView(it) }
+        title(
+            col, "Omitir caracteres de la etiqueta",
+            "Posiciones de la etiqueta original que NO pasan al WMS en {codigo}. Separa con comas; " +
+                "usa guion para un rango. Ej.: 1-4, 20 quita los 4 primeros y el carácter 20."
+        )
+        omit = input("Ej. 1-4, 20", p.omit, mono = true).also { col.addView(it) }
+        title(
+            col, "Texto de la pantalla del peso",
+            "Palabra que aparece en la pantalla del WMS donde se pide el peso. La app espera a verla " +
+                "para escribir el peso. Vacío = escribe el peso apenas cambia el campo."
+        )
+        screenText = input("Ej. peso", p.weightScreenText).also { col.addView(it) }
 
         col.addView(section("PROBAR CON UNA ETIQUETA"))
-        test = input("Escanea o pega una etiqueta", "", mono = true).also { col.addView(it) }
+        col.addView(
+            label(
+                "Escanea o pega una etiqueta real para ver qué se leería y qué recibiría el WMS. No envía nada.",
+                12f, R.color.corp_muted
+            )
+        )
+        test = input("Etiqueta", "", mono = true).also { col.addView(it) }
         col.addView(button("Probar", primary = false) { runTest() })
         result = label("", 13f, R.color.corp_body).apply {
             typeface = Typeface.MONOSPACE
@@ -327,8 +355,8 @@ class ProfileEditActivity : AppCompatActivity() {
 
     private fun num(v: Int) = if (v == 0) "" else v.toString()
 
-    private fun sliceRow(col: LinearLayout, key: String, title: String, current: LabelProfile.Slice?) {
-        col.addView(label(title, 13f, R.color.corp_navy, bold = true).apply { setPadding(0, dp(10), 0, 0) })
+    private fun sliceRow(col: LinearLayout, key: String, name: String, help: String, current: LabelProfile.Slice?) {
+        title(col, name, help)
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val from = input("Desde", current?.start?.toString().orEmpty(), numeric = true)
         val len = input("Largo", current?.len?.toString().orEmpty(), numeric = true)
@@ -350,11 +378,9 @@ class ProfileEditActivity : AppCompatActivity() {
     private fun read() = LabelProfile(
         id = profileId,
         name = name.text.toString().trim(),
-        enabled = enabled.isChecked,
         action = if (sum.isChecked) LabelProfile.Action.SUMAR else LabelProfile.Action.ENVIAR,
         length = int(length),
         prefix = prefix.text.toString().trim(),
-        serial = slice("serie"),
         article = slice("articulo"),
         weight = slice("peso"),
         weightLastDigits = int(weightLast),
@@ -365,6 +391,7 @@ class ProfileEditActivity : AppCompatActivity() {
         expiry = slice("vence"),
         expiryFormat = expiryFormat.text.toString().trim().ifEmpty { "yyMMdd" },
         template = template.text.toString().trim(),
+        omit = omit.text.toString().trim(),
         decimalComma = comma.isChecked,
         weightScreenText = screenText.text.toString().trim()
     )
@@ -376,7 +403,7 @@ class ProfileEditActivity : AppCompatActivity() {
             result.text = "Escanea o pega una etiqueta primero."
             return
         }
-        if (!ProfileEngine.matches(p.copy(enabled = true), code)) {
+        if (!ProfileEngine.matches(p, code)) {
             val why = mutableListOf("No calza con este perfil.", "Largo leído: ${code.length}")
             if (p.length > 0) why += "El perfil pide largo ${p.length}"
             if (p.prefix.isNotEmpty()) why += "Empieza con ${code.take(p.prefix.length)}; el perfil pide ${p.prefix}"
@@ -386,7 +413,6 @@ class ProfileEditActivity : AppCompatActivity() {
         result.text = try {
             val r = ProfileEngine.parse(p, code)
             val lines = mutableListOf<String>()
-            if (r.serial.isNotEmpty()) lines += "Serie:     ${r.serial}"
             if (r.article.isNotEmpty()) lines += "Artículo:  ${r.article}"
             r.weightText?.let { lines += "Peso:      $it kg" }
             if (r.lot.isNotEmpty()) lines += "Lote:      ${r.lot}"

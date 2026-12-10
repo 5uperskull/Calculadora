@@ -1,36 +1,38 @@
 package cl.icestar.pesototal
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfileStoreTest {
 
     @Test
-    fun `de fabrica trae Minerva y la etiqueta propia al final`() {
+    fun `de fabrica trae Minerva y la suma de pesos al final`() {
         val list = ProfileStore.decode("")
         assertEquals(listOf("minerva51", LabelProfile.OWN_ID), list.map { it.id })
     }
 
     @Test
     fun `ida y vuelta por JSON no pierde nada`() {
-        val original = listOf(LabelProfile.minerva().copy(decimalComma = true), LabelProfile.own(false))
+        val original = listOf(
+            LabelProfile.minerva().copy(decimalComma = true, template = "{codigo}", omit = "1-4, 20"),
+            LabelProfile.own()
+        )
         assertEquals(original, ProfileStore.decode(ProfileStore.encode(original)))
     }
 
     @Test
-    fun `la etiqueta propia siempre queda al final y nunca falta`() {
+    fun `la suma de pesos siempre queda al final y nunca falta`() {
         val json = ProfileStore.encode(listOf(LabelProfile.own(), LabelProfile.minerva()))
         assertEquals(LabelProfile.OWN_ID, ProfileStore.decode(json).last().id)
-        val sinPropia = ProfileStore.withOwnLast(listOf(LabelProfile.minerva()))
-        assertTrue(sinPropia.last().isOwn)
+        assertTrue(ProfileStore.withOwnLast(listOf(LabelProfile.minerva())).last().isOwn)
     }
 
     @Test
-    fun `apagar la etiqueta propia se recuerda`() {
-        val json = ProfileStore.encode(listOf(LabelProfile.own(enabled = false)))
-        assertFalse(ProfileStore.decode(json).last().enabled)
+    fun `perfil guardado con 21 y serie pierde ese tramo`() {
+        val viejo = """[{"id":"minerva51","nombre":"M","largo":51,"inicio":"3000",
+            "plantilla":"#21{serie:20}02{articulo:014}17{vence}10{lote:20}"}]"""
+        assertEquals("02{articulo:014}17{vence}10{lote:20}", ProfileStore.decode(viejo).first().template)
     }
 
     @Test

@@ -36,6 +36,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var swTwoInserts: SwitchCompat
     private lateinit var swCamera: SwitchCompat
     private lateinit var swManual: SwitchCompat
+    private lateinit var profileName: TextView
     private lateinit var permCard: View
     private lateinit var permText: TextView
     private lateinit var advanced: View
@@ -76,6 +77,7 @@ class MainActivity : AppCompatActivity() {
         swTwoInserts = findViewById(R.id.swTwoInserts)
         swCamera = findViewById(R.id.swCamera)
         swManual = findViewById(R.id.swManual)
+        profileName = findViewById(R.id.profileName)
         permCard = findViewById(R.id.permCard)
         permText = findViewById(R.id.permText)
         advanced = findViewById(R.id.advanced)
@@ -150,6 +152,7 @@ class MainActivity : AppCompatActivity() {
             if (syncing) return@setOnCheckedChangeListener
             s.manualWeight = on
         }
+        findViewById<View>(R.id.profileRow).setOnClickListener { chooseProfile() }
         findViewById<Button>(R.id.btnOverlay).setOnClickListener {
             startActivity(
                 Intent(
@@ -173,6 +176,21 @@ class MainActivity : AppCompatActivity() {
             return
         }
         TallyService.start(this)
+    }
+
+    /** La burbuja trabaja con un solo perfil; se lee en cada escaneo. */
+    private fun chooseProfile() {
+        val profiles = s.profiles
+        val current = profiles.indexOfFirst { it.id == s.activeProfile.id }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.perfil_trabajo)
+            .setSingleChoiceItems(profiles.map { it.name }.toTypedArray(), current) { dialog, i ->
+                s.activeProfileId = profiles[i].id
+                dialog.dismiss()
+                refresh()
+            }
+            .setNegativeButton(R.string.cancelar, null)
+            .show()
     }
 
     // ----------------------------------------------------------- contrasena
@@ -349,6 +367,7 @@ class MainActivity : AppCompatActivity() {
         swTwoInserts.isChecked = s.insertsPerTask > 1
         swCamera.isChecked = s.cameraEnabled
         swManual.isChecked = s.manualWeight
+        profileName.text = s.activeProfile.name
         syncing = false
 
         // La tarjeta de permisos solo existe cuando falta algo, y solo con el

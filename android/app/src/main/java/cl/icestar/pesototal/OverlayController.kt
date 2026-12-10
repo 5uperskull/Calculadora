@@ -285,8 +285,8 @@ class OverlayController(
     // ------------------------------------------------- etiquetas de clientes
 
     /** Ningun perfil activo reconoce el codigo y la etiqueta propia esta apagada. */
-    fun onNoProfile(code: String) {
-        status(ctx.getString(R.string.sin_perfil, code))
+    fun onNoProfile(code: String, profile: String) {
+        status(ctx.getString(R.string.sin_perfil, profile, code))
         buzz(BUZZ_DUP)
         if (settings.sound) Voice.say(Voice.Clip.SIN_PESO)
         wake()

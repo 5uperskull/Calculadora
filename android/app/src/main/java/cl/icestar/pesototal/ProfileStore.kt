@@ -42,11 +42,9 @@ object ProfileStore {
     private fun toJson(p: LabelProfile) = JSONObject().apply {
         put("id", p.id)
         put("nombre", p.name)
-        put("activo", p.enabled)
         put("accion", p.action.name)
         put("largo", p.length)
         put("inicio", p.prefix)
-        putSlice("serie", p.serial)
         putSlice("articulo", p.article)
         putSlice("peso", p.weight)
         put("pesoUltimos", p.weightLastDigits)
@@ -57,6 +55,7 @@ object ProfileStore {
         putSlice("vence", p.expiry)
         put("venceFormato", p.expiryFormat)
         put("plantilla", p.template)
+        put("omitir", p.omit)
         put("comaDecimal", p.decimalComma)
         put("pantallaPeso", p.weightScreenText)
     }
@@ -72,16 +71,14 @@ object ProfileStore {
 
     private fun fromJson(o: JSONObject): LabelProfile {
         val id = o.optString("id")
-        if (id == LabelProfile.OWN_ID) return LabelProfile.own(o.optBoolean("activo", true))
+        if (id == LabelProfile.OWN_ID) return LabelProfile.own()
         return LabelProfile(
             id = id.ifBlank { "cliente-" + o.optString("nombre").hashCode() },
             name = o.optString("nombre"),
-            enabled = o.optBoolean("activo", true),
             action = runCatching { LabelProfile.Action.valueOf(o.optString("accion")) }
                 .getOrDefault(LabelProfile.Action.ENVIAR),
             length = o.optInt("largo"),
             prefix = o.optString("inicio"),
-            serial = o.sliceOf("serie"),
             article = o.sliceOf("articulo"),
             weight = o.sliceOf("peso"),
             weightLastDigits = o.optInt("pesoUltimos"),
@@ -91,7 +88,9 @@ object ProfileStore {
             shelfDays = o.sliceOf("diasVida"),
             expiry = o.sliceOf("vence"),
             expiryFormat = o.optString("venceFormato", "yyMMdd"),
-            template = o.optString("plantilla"),
+            // ponytail: perfiles guardados antes de quitar #21 + serie.
+            template = o.optString("plantilla").replace("#21{serie:20}", ""),
+            omit = o.optString("omitir"),
             decimalComma = o.optBoolean("comaDecimal"),
             weightScreenText = o.optString("pantallaPeso", "peso")
         )

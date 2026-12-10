@@ -14,13 +14,11 @@ import java.util.Locale
 data class LabelProfile(
     val id: String,
     val name: String,
-    val enabled: Boolean = true,
     val action: Action = Action.ENVIAR,
     /** Largo exacto del codigo. 0 = cualquier largo. */
     val length: Int = 0,
     /** El codigo empieza con este texto. "" = cualquiera. */
     val prefix: String = "",
-    val serial: Slice? = null,
     val article: Slice? = null,
     val weight: Slice? = null,
     /** Del tramo del peso se toman solo los ultimos N digitos. 0 = todo el tramo. */
@@ -33,8 +31,10 @@ data class LabelProfile(
     /** Vencimiento escrito tal cual en la etiqueta. Manda sobre lote + dias. */
     val expiry: Slice? = null,
     val expiryFormat: String = "yyMMdd",
-    /** Codigo que recibe el WMS: {serie:20} {articulo:014} {vence} {lote:20} {peso} {codigo}. */
+    /** Codigo que recibe el WMS: {articulo:014} {vence} {lote:20} {peso} {codigo}. */
     val template: String = "",
+    /** Posiciones de la etiqueta que {codigo} no pasa al WMS: "1-4, 20". */
+    val omit: String = "",
     /** El WMS recibe el peso con coma decimal en vez de punto. */
     val decimalComma: Boolean = false,
     /** Texto que aparece en la pantalla del WMS donde se pide el peso. */
@@ -50,10 +50,9 @@ data class LabelProfile(
         /** El perfil de siempre: etiqueta propia 92 + peso, que suma. */
         const val OWN_ID = "propia"
 
-        fun own(enabled: Boolean = true) = LabelProfile(
+        fun own() = LabelProfile(
             id = OWN_ID,
-            name = "Etiqueta propia (92 + peso)",
-            enabled = enabled,
+            name = "Suma de pesos (etiqueta propia 92)",
             action = Action.SUMAR
         )
 
@@ -64,7 +63,6 @@ data class LabelProfile(
             action = Action.ENVIAR,
             length = 51,
             prefix = "3000",
-            serial = Slice(1, 18),
             article = Slice(19, 9),
             weight = Slice(28, 7),
             weightLastDigits = 5,
@@ -72,7 +70,7 @@ data class LabelProfile(
             lot = Slice(35, 8),
             lotDateFormat = "ddMMyyyy",
             shelfDays = Slice(43, 3),
-            template = "#21{serie:20}02{articulo:014}17{vence}10{lote:20}"
+            template = "02{articulo:014}17{vence}10{lote:20}"
         )
     }
 }
@@ -83,7 +81,6 @@ object ProfileEngine {
     data class Parsed(
         val profile: LabelProfile,
         val code: String,
-        val serial: String,
         val article: String,
         val lot: String,
         /** AAMMDD, o "" si la etiqueta no trae vencimiento. */
@@ -113,14 +110,14 @@ object ProfileEngine {
 
     /** El perfil propio no se resuelve aqui: lo lee [WeightParser]. */
     fun matches(p: LabelProfile, code: String): Boolean =
-        p.enabled && !p.isOwn &&
+        !p.isOwn &&
             (p.length > 0 || p.prefix.isNotEmpty()) &&
             (p.length == 0 || code.length == p.length) &&
             code.startsWith(p.prefix)
 
-    /** El primero que calza manda: el orden de la lista es la prioridad. */
-    fun identify(profiles: List<LabelProfile>, code: String): Outcome {
-        val p = profiles.firstOrNull { matches(it, code) } ?: return Outcome.NoMatch
+    /** La burbuja trabaja con un solo perfil: lo que no calza se rechaza. */
+    fun identify(p: LabelProfile, code: String): Outcome {
+        if (!matches(p, code)) return Outcome.NoMatch
         return try {
             Outcome.Ok(parse(p, code))
         } catch (e: ProfileError) {
@@ -129,12 +126,11 @@ object ProfileEngine {
     }
 
     fun parse(p: LabelProfile, code: String): Parsed {
-        val serial = slice(code, p.serial, "serie")
         val article = slice(code, p.article, "artículo")
         val lot = slice(code, p.lot, "lote")
         val kg = p.weight?.let { weightOf(slice(code, it, "peso"), p) }
         val expiry = expiryOf(code, p, lot)
-        val parsed = Parsed(p, code, serial, article, lot, expiry, kg, "")
+        val parsed = Parsed(p, code, article, lot, expiry, kg, "")
         val output = if (p.template.isBlank()) "" else render(p.template, parsed)
         return parsed.copy(output = output)
     }
@@ -179,12 +175,11 @@ object ProfileEngine {
         PLACEHOLDER.replace(template) { m ->
             val name = m.groupValues[1]
             val value = when (name) {
-                "serie" -> parsed.serial
                 "articulo" -> parsed.article
                 "lote" -> parsed.lot
                 "vence" -> parsed.expiry
                 "peso" -> parsed.weightText.orEmpty()
-                "codigo" -> parsed.code
+                "codigo" -> omitChars(parsed.code, parsed.profile.omit)
                 else -> throw ProfileError("La plantilla usa {$name}, que no existe")
             }
             val width = m.groupValues[3].toIntOrNull() ?: return@replace value
@@ -193,6 +188,24 @@ object ProfileEngine {
             }
             value.padStart(width, if (m.groupValues[2] == "0") '0' else ' ')
         }
+
+    /** "1-4, 20" quita los caracteres 1 a 4 y el 20, contando desde 1. */
+    fun omitChars(code: String, spec: String): String {
+        val drop = HashSet<Int>()
+        for (part in spec.split(',').map { it.trim() }.filter { it.isNotEmpty() }) {
+            val ends = part.split('-').map { it.trim().toIntOrNull() }
+            val from = ends.first()
+            val to = ends.last()
+            if (ends.size > 2 || from == null || to == null || from < 1 || to < from) {
+                throw ProfileError("Omitir: \"$part\" no es una posición ni un rango (ej. 1-4, 20)")
+            }
+            if (to > code.length) {
+                throw ProfileError("Omitir: la posición $to queda fuera de la etiqueta (${code.length} caracteres)")
+            }
+            drop += from..to
+        }
+        return code.filterIndexed { i, _ -> (i + 1) !in drop }
+    }
 
     fun formatWeight(kg: Double, p: LabelProfile): String {
         val s = String.format(Locale.US, "%.${p.weightDecimals}f", kg)
@@ -209,6 +222,9 @@ object ProfileEngine {
         }
         if (p.action == LabelProfile.Action.ENVIAR && p.template.isBlank()) {
             out += "Para enviar al WMS falta la plantilla"
+        }
+        if (p.omit.isNotBlank() && "{codigo" !in p.template) {
+            out += "Omitir caracteres solo aplica si la plantilla usa {codigo}"
         }
         if (p.action == LabelProfile.Action.SUMAR && p.weight == null) {
             out += "Para sumar falta la posición del peso"

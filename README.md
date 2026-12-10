@@ -1,4 +1,4 @@
-# Peso Total
+# Gestor de lectura
 
 Burbuja flotante que se queda **encima del WMS**. Escaneas etiquetas, la burbuja
 va sumando los pesos, y al final metes un solo total en el campo del WMS sin
@@ -53,7 +53,7 @@ igual, pero no se puede instalar encima del anterior.
 ## 2. Instalar y dar permisos
 
 1. Copia el APK al terminal e instálalo (hay que permitir orígenes desconocidos).
-2. Abre **Peso Total**. La pantalla de arriba muestra el estado de cada permiso.
+2. Abre **Gestor de lectura**. La pantalla de arriba muestra el estado de cada permiso.
 3. **Permiso: mostrar sobre otras apps** → concédelo. Sin esto no hay burbuja.
 4. **Activar accesibilidad** → búscala en la lista y actívala. Sirve para que el
    total se escriba solo en el campo, y —solo si lo activas aparte— para leer el
@@ -275,21 +275,26 @@ Dos cadenas distintas **nunca se suman juntas**. Al abrir la burbuja se ve una f
 
 ### Perfiles de etiquetas de clientes
 
-En modo **SUMA** cada escaneo se compara con los perfiles activos, de arriba hacia abajo; manda el primero que calce (por largo exacto y/o inicio). La **etiqueta propia (92 + peso)** es un perfil más, siempre el último, y se puede apagar.
+La burbuja trabaja con **un solo perfil a la vez**, elegido en el menú: *Perfil de trabajo*. Viene con dos:
 
-Cada perfil hace una de dos cosas:
+- **Suma de pesos (etiqueta propia 92)**: lo de siempre, suma el peso por artículo · lote · vencimiento.
+- **Red Cárnica / Minerva 51**: transforma la etiqueta del cliente y la envía al WMS.
 
-- **Sumar el peso** en la burbuja, como la etiqueta propia, consolidado por artículo · lote · vencimiento.
-- **Enviar al WMS**: arma el código que el WMS entiende con la plantilla, lo escribe en el campo con el cursor y confirma con Enter. Si la etiqueta trae peso, espera hasta 4 s la pantalla del peso (la reconoce por su texto, por defecto "peso") y lo escribe con Enter. Si el WMS muestra un error ("no existe", "mal formateada", "error"…) **no escribe el peso** y avisa. Con **Peso manual (respaldo)** encendido en el menú, solo envía el código y la burbuja muestra el peso para teclearlo.
+En modo **SUMA**, una etiqueta que no calza con el perfil elegido (largo o inicio distintos) se rechaza con aviso; en modo WMS la pistola escribe directo, como siempre.
 
-Se configuran en *Configuración avanzada → Perfiles de etiquetas de clientes*: posiciones de cada dato (desde/largo, contando desde 1), peso (últimos N dígitos y decimales), fechas (lote como fecha + días de vida útil, o vencimiento escrito) y la plantilla de salida. **Probar** muestra lo que se leería con una etiqueta real. *Compartir perfiles* / *Pegar perfiles copiados* los pasan de un terminal a otro.
+Un perfil de cliente hace una de dos cosas:
 
-Plantilla: `{serie}` `{articulo}` `{lote}` `{vence}` (AAMMDD) `{peso}` `{codigo}`. `{lote:20}` rellena con espacios a la izquierda hasta 20; `{articulo:014}` con ceros hasta 14. Ejemplo de fábrica, Red Cárnica / Minerva (51 dígitos, empieza con `3000`):
+- **Sumar el peso** en la burbuja.
+- **Enviar al WMS**: arma el código con la plantilla, lo escribe en el campo con el cursor y confirma con Enter. Si la etiqueta trae peso, espera hasta 4 s la pantalla del peso (la reconoce por su texto, por defecto "peso") y lo escribe con Enter. Si el WMS muestra un error ("no existe", "mal formateada", "error"…) **no escribe el peso** y avisa. Con **Peso manual (respaldo)** encendido, solo envía el código y la burbuja muestra el peso para teclearlo.
+
+Se crean y editan en *Configuración avanzada → Perfiles de etiquetas de clientes*; cada campo del formulario trae su explicación. **Probar** muestra lo que se leería con una etiqueta real. *Compartir perfiles* / *Pegar perfiles copiados* los pasan de un terminal a otro.
+
+Plantilla: `{articulo}` `{lote}` `{vence}` (AAMMDD) `{peso}` `{codigo}`. `{lote:20}` rellena con espacios a la izquierda hasta 20; `{articulo:014}` con ceros hasta 14. `{codigo}` es la etiqueta original menos los caracteres de **Omitir** (ej. `1-4, 20`). Ejemplo de fábrica, Minerva (51 dígitos, empieza con `3000`):
 
 ```text
-#21{serie:20}02{articulo:014}17{vence}10{lote:20}
+02{articulo:014}17{vence}10{lote:20}
 300069800701300859400100124010273804112026060000800
-→ #21  30006980070130085902000004001001241727010310            04112026   peso 27.38
+→ 02000004001001241727010310            04112026   peso 27.38
 ```
 
 Una caja ya enviada no se vuelve a enviar (el WMS la contaría doble). El Enter automático necesita Android 11 o superior.
@@ -340,7 +345,7 @@ En el panel, botón **Salir**. Pide **dos toques** — el primero lo pone en roj
 preguntando *¿Seguro?* y se desarma solo a los 3 segundos. Apagar la burbuja en
 mitad de un turno sería caro, y con guantes se toca lo que no es.
 
-Para volver a encenderla: abre **Peso Total** y toca *Mostrar burbuja*.
+Para volver a encenderla: abre **Gestor de lectura** y toca *Mostrar burbuja*.
 
 ## 5. Peso objetivo y alertas
 
@@ -397,8 +402,8 @@ Y funciona porque la burbuja **no toma el foco**: la ventana activa sigue siendo
 el WMS, así que es el WMS lo que se lee.
 
 > Esto también explica por qué la lectura se pide **desde la burbuja** y no desde
-> la pantalla de ajustes: si estás dentro de Peso Total, la ventana activa es
-> Peso Total, y lo que se leería son sus propios textos.
+> la pantalla de ajustes: si estás dentro de Gestor de lectura, la ventana activa es
+> Gestor de lectura, y lo que se leería son sus propios textos.
 
 **Para activarlo:**
 
@@ -415,7 +420,7 @@ el WMS redibuja, el servicio lee y la burbuja pasa a marcar `0 / 40 kg`.
 2. Abre el panel de la burbuja y **mantén pulsada la línea *Objetivo***. Eso
    captura la pantalla en ese instante, aplica el objetivo si lo encuentra, y
    guarda la lista de textos.
-3. Abre Peso Total → **PRUEBA → Ver la última lectura de pantalla**. Arriba sale
+3. Abre Gestor de lectura → **PRUEBA → Ver la última lectura de pantalla**. Arriba sale
    el veredicto (*Objetivo detectado: 40 kg*) y debajo todo lo que vio.
 4. Si no lo detectó, copia de esa lista el texto que precede al número y pégalo
    en el campo de anclaje.

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Peso Total</string>
+    <string name="app_name">Gestor de lectura</string>
 
     <string name="insertar">Insertar</string>
     <string name="copiar">Copiar</string>
@@ -55,7 +55,8 @@ En la burbuja, con el WMS al frente, mantén pulsada la línea Objetivo del pane
     <string name="sin_peso">Sin peso en el código: %1$s</string>
     <string name="sin_lineas">Todavía no hay etiquetas</string>
     <string name="sin_cadena">Sin cadena</string>
-    <string name="sin_perfil">Ningún perfil reconoce: %1$s</string>
+    <string name="perfil_trabajo">Perfil de trabajo</string>
+    <string name="sin_perfil">No es etiqueta de %1$s: %2$s</string>
     <string name="perfil_error">%1$s: %2$s</string>
     <string name="perfil_ya_enviada">%1$s: esa caja ya se envió</string>
     <string name="perfil_sin_campo">%1$s: no se envió. Deja el cursor en el campo del WMS</string>

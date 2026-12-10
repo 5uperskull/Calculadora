@@ -132,23 +132,15 @@ class TallyService : Service() {
         // En modo WMS el codigo del lector es del WMS: no lo tocamos.
         if (!settings.sumMode && !fromCamera) return
 
-        // Primero los perfiles de clientes, en orden; la etiqueta propia al
-        // final, porque su lectura de respaldo calzaria con cualquier codigo.
-        val profiles = settings.profiles
+        // Solo el perfil elegido en el menu: otra etiqueta se rechaza.
+        val profile = settings.activeProfile
         val code = WeightParser.clean(raw)
-        when (val outcome = ProfileEngine.identify(profiles, code)) {
-            is ProfileEngine.Outcome.Ok -> {
-                onClientLabel(outcome.parsed)
-                return
+        if (!profile.isOwn) {
+            when (val outcome = ProfileEngine.identify(profile, code)) {
+                is ProfileEngine.Outcome.Ok -> onClientLabel(outcome.parsed)
+                is ProfileEngine.Outcome.Bad -> overlay?.onProfileError(profile.name, outcome.reason)
+                ProfileEngine.Outcome.NoMatch -> overlay?.onNoProfile(code, profile.name)
             }
-            is ProfileEngine.Outcome.Bad -> {
-                overlay?.onProfileError(outcome.profile.name, outcome.reason)
-                return
-            }
-            ProfileEngine.Outcome.NoMatch -> Unit
-        }
-        if (profiles.none { it.isOwn && it.enabled }) {
-            overlay?.onNoProfile(code)
             return
         }
 
