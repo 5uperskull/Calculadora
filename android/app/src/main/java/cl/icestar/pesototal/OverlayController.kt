@@ -270,6 +270,32 @@ class OverlayController(
 
     private val selectedTotal: Double get() = tally.total(settings.selection)
 
+    /** Un escaneo de un perfil que envia al WMS, como se muestra en la burbuja. */
+    private class Scan(val title: String, val detail: String, var state: String, var bad: Boolean)
+
+    /** Solo en memoria: es la vista del turno, el registro real esta en el WMS. */
+    private val scans = ArrayList<Scan>()
+
+    /** SUMA con un perfil que envia: sin suma, objetivo ni insertar. */
+    private fun isSendMode(p: LabelProfile) =
+        settings.sumMode && !p.isOwn && p.action == LabelProfile.Action.ENVIAR
+
+    private fun logScan(title: String, detail: String, state: String, bad: Boolean) {
+        scans += Scan(title, detail, state, bad)
+        render()
+    }
+
+    private fun scanDetail(parsed: ProfileEngine.Parsed): String = listOfNotNull(
+        parsed.lot.trim().takeIf { it.isNotEmpty() }?.let { "Lote $it" },
+        parsed.expiry.takeIf { it.isNotEmpty() }?.let { "vence " + Label.formatExpiry(it) }
+    ).joinToString(" · ")
+
+    private fun articleOf(parsed: ProfileEngine.Parsed): String {
+        val article = parsed.article.trim().ifEmpty { parsed.code.take(14) }
+        val kg = parsed.weightText?.let { " · $it kg" }.orEmpty()
+        return article + kg
+    }
+
     /** DataWedge rechazo el corte: el codigo seguira llegando al WMS. */
     fun onDataWedgeFailed(detail: String) {
         status(ctx.getString(R.string.dw_fallo, detail.ifBlank { "sin detalle" }))
@@ -288,6 +314,7 @@ class OverlayController(
 
     /** Ningun perfil activo reconoce el codigo y la etiqueta propia esta apagada. */
     fun onNoProfile(code: String, profile: String) {
+        logScan(code.take(20), "", ctx.getString(R.string.envio_no_calza), bad = true)
         status(ctx.getString(R.string.sin_perfil, profile, code))
         buzz(BUZZ_DUP)
         if (settings.sound) Voice.say(Voice.Clip.SIN_PESO)
@@ -295,21 +322,30 @@ class OverlayController(
     }
 
     /** Calzo el perfil por largo e inicio, pero un dato no se pudo leer. */
-    fun onProfileError(profile: String, reason: String) {
+    fun onProfileError(code: String, profile: String, reason: String) {
+        logScan(code.take(20), reason, ctx.getString(R.string.envio_error), bad = true)
         status(ctx.getString(R.string.perfil_error, profile, reason))
         buzz(BUZZ_DUP)
         if (settings.sound) Voice.say(Voice.Clip.SIN_PESO)
         wake()
     }
 
-    fun onSendFailed(profile: String) {
-        status(ctx.getString(R.string.perfil_sin_campo, profile))
+    fun onSendFailed(parsed: ProfileEngine.Parsed) {
+        logScan(articleOf(parsed), scanDetail(parsed), ctx.getString(R.string.envio_sin_campo), bad = true)
+        status(ctx.getString(R.string.perfil_sin_campo, parsed.profile.name))
         buzz(BUZZ_DUP)
         wake()
     }
 
     /** Paso 1 hecho: el codigo del cliente entro al WMS. */
-    fun onLabelSent(profile: String, weight: String?, manual: Boolean) {
+    fun onLabelSent(parsed: ProfileEngine.Parsed, weight: String?, manual: Boolean) {
+        val profile = parsed.profile.name
+        val state = when {
+            weight == null -> R.string.envio_enviada
+            manual -> R.string.envio_peso_a_mano
+            else -> R.string.envio_esperando_peso
+        }
+        logScan(articleOf(parsed), scanDetail(parsed), ctx.getString(state), bad = false)
         status(
             when {
                 weight == null -> ctx.getString(R.string.perfil_enviada, profile)
@@ -323,6 +359,18 @@ class OverlayController(
 
     /** Paso 2: como termino el peso pendiente. */
     fun onSendStep(step: SendStep, detail: String) {
+        scans.lastOrNull()?.let {
+            it.state = ctx.getString(
+                when (step) {
+                    SendStep.WRITTEN -> R.string.envio_peso_escrito
+                    SendStep.WRITTEN_NO_ENTER -> R.string.envio_peso_sin_enter
+                    SendStep.ERROR_SCREEN -> R.string.envio_error_wms
+                    SendStep.TIMEOUT -> R.string.envio_peso_a_mano
+                }
+            )
+            it.bad = step == SendStep.ERROR_SCREEN
+            render()
+        }
         when (step) {
             SendStep.WRITTEN -> {
                 status(ctx.getString(R.string.perfil_peso_escrito, detail))
@@ -357,6 +405,12 @@ class OverlayController(
             wake()
         }
         root.findViewById<Button>(R.id.btnReset).setOnClickListener {
+            if (isSendMode(settings.activeProfile)) {
+                scans.clear()
+                render()
+                wake()
+                return@setOnClickListener
+            }
             tally.reset()
             settings.selection = settings.screenArticle.ifEmpty { Label.ALL }
             wake()
@@ -422,6 +476,7 @@ class OverlayController(
     }
 
     private fun chooseProfile(p: LabelProfile) {
+        if (p.id != settings.activeProfileId) scans.clear()
         settings.activeProfileId = p.id
         closePicker()
         render()
@@ -435,6 +490,19 @@ class OverlayController(
         p.chip.ifBlank { if (p.isOwn) ctx.getString(R.string.modo_suma) else p.name.take(6) }.uppercase()
 
     private fun render() {
+        val profile = settings.activeProfile
+        profileLine.text = ctx.getString(R.string.perfil_burbuja, profile.name)
+        val send = isSendMode(profile)
+        targetLine.visibility = if (send) View.GONE else View.VISIBLE
+        btnInsert.visibility = if (send) View.GONE else View.VISIBLE
+        btnManual.visibility = if (send) View.GONE else View.VISIBLE
+        root.findViewById<View>(R.id.btnUndo).visibility = if (send) View.GONE else View.VISIBLE
+        btnCamera.visibility = if (settings.cameraEnabled) View.VISIBLE else View.GONE
+        if (send) {
+            renderSend(profile)
+            return
+        }
+
         val selected = selectedTotal
         val totalText = WeightParser.format(selected, settings.comma)
         val target = settings.targetKg
@@ -448,8 +516,6 @@ class OverlayController(
         val count = tally.count(settings.selection)
         countView.text = count.toString()
         summaryView.text = ctx.getString(R.string.resumen, count, totalText)
-        val profile = settings.activeProfile
-        profileLine.text = ctx.getString(R.string.perfil_burbuja, profile.name)
         renderTargetLine(target, state)
 
         val duplicate = SystemClock.uptimeMillis() < duplicateUntil
@@ -503,6 +569,34 @@ class OverlayController(
 
         renderLines()
         announceTarget(state)
+    }
+
+    /**
+     * Perfil que envia: la pastilla dice el perfil y cuantas cajas se
+     * enviaron; el panel lista cada escaneo con su resultado.
+     */
+    private fun renderSend(profile: LabelProfile) {
+        val ok = scans.count { !it.bad }
+        pill.setBackgroundResource(R.drawable.bg_pill_sum)
+        totalView.text = ctx.getString(R.string.envio_pastilla, ok)
+        totalView.setTextColor(ctx.getColor(R.color.bg))
+        countView.visibility = View.GONE
+        modeChip.text = chipLabel(profile)
+        modeChip.setBackgroundResource(R.drawable.bg_chip_sum)
+        modeChip.setTextColor(ctx.getColor(R.color.amber))
+        summaryView.text = ctx.getString(R.string.envio_resumen, ok, scans.size - ok)
+        if (!expanded) return
+        linesBox.removeAllViews()
+        if (scans.isEmpty()) {
+            linesBox.addView(rowView("", ctx.getString(R.string.envio_vacio), "", false, false, null))
+            return
+        }
+        // El ultimo arriba; el numero es el orden de escaneo.
+        scans.withIndex().reversed().forEach { (i, s) ->
+            val right = listOf(s.detail, s.state).filter { it.isNotEmpty() }.joinToString(" · ")
+            linesBox.addView(rowView((i + 1).toString(), s.title, right, s.bad, false, null))
+        }
+        linesScroll.post { linesScroll.scrollTo(0, 0) }
     }
 
     private fun renderTargetLine(target: Double, state: Target.State) {

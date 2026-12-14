@@ -138,7 +138,7 @@ class TallyService : Service() {
         if (!profile.isOwn) {
             when (val outcome = ProfileEngine.identify(profile, code)) {
                 is ProfileEngine.Outcome.Ok -> onClientLabel(outcome.parsed)
-                is ProfileEngine.Outcome.Bad -> overlay?.onProfileError(profile.name, outcome.reason)
+                is ProfileEngine.Outcome.Bad -> overlay?.onProfileError(code, profile.name, outcome.reason)
                 ProfileEngine.Outcome.NoMatch -> overlay?.onNoProfile(code, profile.name)
             }
             return
@@ -163,10 +163,10 @@ class TallyService : Service() {
         val weight = parsed.weightText?.takeIf { (parsed.kg ?: 0.0) > 0.0 }
         val auto = weight?.takeUnless { settings.manualWeight }
         if (!InsertAccessibilityService.sendLabel(parsed.output, auto, parsed.profile.weightScreenText)) {
-            overlay?.onSendFailed(parsed.profile.name)
+            overlay?.onSendFailed(parsed)
             return
         }
-        overlay?.onLabelSent(parsed.profile.name, weight, auto == null && weight != null)
+        overlay?.onLabelSent(parsed, weight, auto == null && weight != null)
     }
 
     private fun addToSum(kg: Double, code: String, chain: String) {

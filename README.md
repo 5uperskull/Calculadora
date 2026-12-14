@@ -282,6 +282,8 @@ La burbuja trabaja con **un solo perfil a la vez**, que el operario cambia en la
 
 En modo **SUMA**, una etiqueta que no calza con el perfil elegido (largo o inicio distintos) se rechaza con aviso; en modo WMS la pistola escribe directo, como siempre.
 
+Con un perfil que **envía**, la burbuja deja de ser una suma: sin objetivo, sin insertar ni teclado. La pastilla dice cuántas cajas se enviaron, y al abrirla se ve cada escaneo (artículo, peso, lote, vencimiento y cómo terminó: peso escrito, error del WMS, no calza…). *Reiniciar* limpia esa lista; cambiar de perfil también.
+
 Un perfil de cliente hace una de dos cosas:
 
 - **Sumar el peso** en la burbuja.
