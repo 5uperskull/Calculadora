@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
+import android.text.InputFilter
 import android.text.InputType
 import android.view.View
 import android.widget.Button
@@ -103,7 +104,7 @@ class ProfilesActivity : AppCompatActivity() {
         col.addView(
             label(
                 "La burbuja trabaja con un solo perfil a la vez. El operario lo cambia en la burbuja, " +
-                    "tocando la línea «Perfil:». Toca un perfil de cliente para editarlo.",
+                    "con el botón «⚙ Perfil». Toca un perfil de cliente para editarlo.",
                 13f, R.color.corp_muted
             ).apply { setPadding(0, dp(6), 0, dp(6)) }
         )
@@ -197,6 +198,7 @@ class ProfileEditActivity : AppCompatActivity() {
     private var existing: LabelProfile? = null
 
     private lateinit var name: EditText
+    private lateinit var chip: EditText
     private lateinit var sum: RadioButton
     private lateinit var length: EditText
     private lateinit var prefix: EditText
@@ -227,6 +229,15 @@ class ProfileEditActivity : AppCompatActivity() {
         col.addView(section("CÓMO SE RECONOCE"))
         title(col, "Nombre", "Cómo aparece en la burbuja y en sus avisos.")
         name = input("Ej. Red Cárnica / Minerva 51", p.name).also { col.addView(it) }
+
+        title(
+            col, "Texto del botón de la burbuja",
+            "Lo que dice el botón de modo de la burbuja cuando este perfil está en uso, en vez de SUMA. " +
+                "Hasta 8 caracteres. Vacío = las primeras letras del nombre."
+        )
+        chip = input("Ej. MIN51", p.chip, mono = true).apply {
+            filters = arrayOf(InputFilter.LengthFilter(8), InputFilter.AllCaps())
+        }.also { col.addView(it) }
 
         title(
             col, "Qué hace con la etiqueta",
@@ -378,6 +389,7 @@ class ProfileEditActivity : AppCompatActivity() {
     private fun read() = LabelProfile(
         id = profileId,
         name = name.text.toString().trim(),
+        chip = chip.text.toString().trim(),
         action = if (sum.isChecked) LabelProfile.Action.SUMAR else LabelProfile.Action.ENVIAR,
         length = int(length),
         prefix = prefix.text.toString().trim(),

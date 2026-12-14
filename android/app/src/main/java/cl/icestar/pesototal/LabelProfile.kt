@@ -14,6 +14,8 @@ import java.util.Locale
 data class LabelProfile(
     val id: String,
     val name: String,
+    /** Texto corto del boton de modo de la burbuja en vez de SUMA. "" = del nombre. */
+    val chip: String = "",
     val action: Action = Action.ENVIAR,
     /** Largo exacto del codigo. 0 = cualquier largo. */
     val length: Int = 0,
@@ -60,6 +62,7 @@ data class LabelProfile(
         fun minerva() = LabelProfile(
             id = "minerva51",
             name = "Red Cárnica / Minerva 51",
+            chip = "MIN51",
             action = Action.ENVIAR,
             length = 51,
             prefix = "3000",

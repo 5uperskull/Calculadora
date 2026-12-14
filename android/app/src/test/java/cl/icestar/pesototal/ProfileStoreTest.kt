@@ -15,7 +15,7 @@ class ProfileStoreTest {
     @Test
     fun `ida y vuelta por JSON no pierde nada`() {
         val original = listOf(
-            LabelProfile.minerva().copy(decimalComma = true, template = "{codigo}", omit = "1-4, 20"),
+            LabelProfile.minerva().copy(chip = "XYZ", decimalComma = true, template = "{codigo}", omit = "1-4, 20"),
             LabelProfile.own()
         )
         assertEquals(original, ProfileStore.decode(ProfileStore.encode(original)))

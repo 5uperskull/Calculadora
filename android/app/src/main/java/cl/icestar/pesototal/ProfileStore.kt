@@ -42,6 +42,7 @@ object ProfileStore {
     private fun toJson(p: LabelProfile) = JSONObject().apply {
         put("id", p.id)
         put("nombre", p.name)
+        put("boton", p.chip)
         put("accion", p.action.name)
         put("largo", p.length)
         put("inicio", p.prefix)
@@ -75,6 +76,7 @@ object ProfileStore {
         return LabelProfile(
             id = id.ifBlank { "cliente-" + o.optString("nombre").hashCode() },
             name = o.optString("nombre"),
+            chip = o.optString("boton"),
             action = runCatching { LabelProfile.Action.valueOf(o.optString("accion")) }
                 .getOrDefault(LabelProfile.Action.ENVIAR),
             length = o.optInt("largo"),

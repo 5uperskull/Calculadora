@@ -56,6 +56,7 @@ class OverlayController(
     private val manualValue: TextView = root.findViewById(R.id.manualValue)
     private val targetLine: TextView = root.findViewById(R.id.targetLine)
     private val profileLine: TextView = root.findViewById(R.id.profileLine)
+    private val profilePicker: LinearLayout = root.findViewById(R.id.profilePicker)
 
     /** Lo llena el servicio: apagar la burbuja es apagar el servicio. */
     var onExit: (() -> Unit)? = null
@@ -349,7 +350,7 @@ class OverlayController(
     private fun wireUp() {
         pill.setOnTouchListener(DragTouch())
         modeChip.setOnClickListener { toggleMode() }
-        profileLine.setOnClickListener { nextProfile() }
+        profileLine.setOnClickListener { openPicker() }
         btnInsert.setOnClickListener { insert() }
         root.findViewById<Button>(R.id.btnUndo).setOnClickListener {
             if (!tally.undo()) status(ctx.getString(R.string.nada_que_deshacer))
@@ -377,16 +378,61 @@ class OverlayController(
         }
     }
 
-    /** Cada toque pasa al siguiente perfil. ponytail: ciclo; lista si llegan a ser muchos. */
-    private fun nextProfile() {
-        val profiles = settings.profiles
-        val i = profiles.indexOfFirst { it.id == settings.activeProfile.id }
-        val next = profiles[(i + 1) % profiles.size]
-        settings.activeProfileId = next.id
-        render()
-        status(ctx.getString(R.string.perfil_elegido, next.name))
+    /** Lista de perfiles en el lugar del panel, como el teclado. */
+    private fun openPicker() {
+        profilePicker.removeAllViews()
+        val density = ctx.resources.displayMetrics.density
+        val active = settings.activeProfile.id
+        fun add(text: String, onClick: () -> Unit) {
+            val button = Button(ctx).apply {
+                this.text = text
+                isAllCaps = false
+                textSize = 13f
+                setBackgroundResource(R.drawable.bg_button)
+                setTextColor(ctx.getColor(R.color.ice))
+                setOnClickListener { onClick() }
+            }
+            profilePicker.addView(
+                button,
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (44 * density).toInt())
+                    .apply { bottomMargin = (6 * density).toInt() }
+            )
+        }
+        settings.profiles.forEach { p ->
+            add((if (p.id == active) "● " else "") + p.name) { chooseProfile(p) }
+        }
+        add(ctx.getString(R.string.perfil_volver)) { closePicker() }
+        profilePicker.visibility = View.VISIBLE
+        profileLine.visibility = View.GONE
+        summaryView.visibility = View.GONE
+        linesScroll.visibility = View.GONE
+        primaryRow.visibility = View.GONE
+        actionsRow.visibility = View.GONE
+        fitOnScreen()
         wake()
     }
+
+    private fun closePicker() {
+        profilePicker.visibility = View.GONE
+        profileLine.visibility = View.VISIBLE
+        summaryView.visibility = View.VISIBLE
+        linesScroll.visibility = View.VISIBLE
+        primaryRow.visibility = View.VISIBLE
+        actionsRow.visibility = View.VISIBLE
+    }
+
+    private fun chooseProfile(p: LabelProfile) {
+        settings.activeProfileId = p.id
+        closePicker()
+        render()
+        status(ctx.getString(R.string.perfil_elegido, p.name))
+        buzz(BUZZ_OK)
+        wake()
+    }
+
+    /** Lo que dice el boton de modo en SUMA: el texto del perfil en uso. */
+    private fun chipLabel(p: LabelProfile): String =
+        p.chip.ifBlank { if (p.isOwn) ctx.getString(R.string.modo_suma) else p.name.take(6) }.uppercase()
 
     private fun render() {
         val selected = selectedTotal
@@ -402,7 +448,8 @@ class OverlayController(
         val count = tally.count(settings.selection)
         countView.text = count.toString()
         summaryView.text = ctx.getString(R.string.resumen, count, totalText)
-        profileLine.text = ctx.getString(R.string.perfil_burbuja, settings.activeProfile.name)
+        val profile = settings.activeProfile
+        profileLine.text = ctx.getString(R.string.perfil_burbuja, profile.name)
         renderTargetLine(target, state)
 
         val duplicate = SystemClock.uptimeMillis() < duplicateUntil
@@ -431,7 +478,7 @@ class OverlayController(
             )
         )
 
-        modeChip.text = ctx.getString(if (settings.sumMode) R.string.modo_suma else R.string.modo_wms)
+        modeChip.text = if (settings.sumMode) chipLabel(profile) else ctx.getString(R.string.modo_wms)
         // SUMA: chip navy con letra amarilla sobre la pastilla amarilla.
         modeChip.setBackgroundResource(
             if (settings.sumMode) R.drawable.bg_chip_sum else R.drawable.bg_chip_off
@@ -824,6 +871,7 @@ class OverlayController(
     }
 
     private fun collapse() {
+        if (profilePicker.visibility == View.VISIBLE) closePicker()
         expanded = false
         panel.visibility = View.GONE
         restorePosition()
@@ -951,6 +999,7 @@ class OverlayController(
         handler.removeCallbacks(autoCollapse)
         // Con el teclado abierto no se cierra solo: se perderia lo tecleado.
         if (keypad.visibility == View.VISIBLE) return
+        if (profilePicker.visibility == View.VISIBLE) return
         if (expanded) handler.postDelayed(autoCollapse, AUTO_COLLAPSE_MS)
         else handler.postDelayed(dim, DIM_DELAY_MS)
     }

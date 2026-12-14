@@ -275,7 +275,7 @@ Dos cadenas distintas **nunca se suman juntas**. Al abrir la burbuja se ve una f
 
 ### Perfiles de etiquetas de clientes
 
-La burbuja trabaja con **un solo perfil a la vez**, que el operario cambia en la burbuja abierta tocando la línea *Perfil: …  ⇄* (cada toque pasa al siguiente). Viene con dos:
+La burbuja trabaja con **un solo perfil a la vez**, que el operario cambia en la burbuja abierta con el botón *⚙ Perfil*: muestra la lista y se toca el que se quiere. En modo SUMA, el botón de modo dice el **texto del botón** del perfil en uso (ej. `MIN51`) en vez de SUMA; se configura en el perfil. Viene con dos:
 
 - **Suma de pesos (etiqueta propia 92)**: lo de siempre, suma el peso por artículo · lote · vencimiento.
 - **Red Cárnica / Minerva 51**: transforma la etiqueta del cliente y la envía al WMS.
