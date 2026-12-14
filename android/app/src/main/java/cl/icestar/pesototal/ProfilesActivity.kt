@@ -329,7 +329,7 @@ class ProfileEditActivity : AppCompatActivity() {
                 "{articulo:014} rellena con ceros a la izquierda hasta 14; {lote:20} rellena con espacios hasta 20. " +
                 "{codigo} es la etiqueta original completa, menos lo que se omita abajo."
         )
-        template = input("Ej. 02{articulo:014}17{vence}10{lote:20}", p.template, mono = true)
+        template = input("Ej. #02{articulo:014}17{vence}10{lote:20}", p.template, mono = true)
             .also { col.addView(it) }
         title(
             col, "Omitir caracteres de la etiqueta",
@@ -342,7 +342,7 @@ class ProfileEditActivity : AppCompatActivity() {
             "Palabra que aparece en la pantalla del WMS donde se pide el peso. La app espera a verla " +
                 "para escribir el peso. Vacío = escribe el peso apenas cambia el campo."
         )
-        screenText = input("Ej. peso", p.weightScreenText).also { col.addView(it) }
+        screenText = input("Ej. Introduzca peso", p.weightScreenText).also { col.addView(it) }
 
         col.addView(section("PROBAR CON UNA ETIQUETA"))
         col.addView(

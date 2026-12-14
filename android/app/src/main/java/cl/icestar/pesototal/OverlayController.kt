@@ -270,8 +270,16 @@ class OverlayController(
 
     private val selectedTotal: Double get() = tally.total(settings.selection)
 
-    /** Un escaneo de un perfil que envia al WMS, como se muestra en la burbuja. */
-    private class Scan(val title: String, val detail: String, var state: String, var bad: Boolean)
+    /** Un escaneo de un perfil que envia al WMS. Cerrado: articulo y peso; abierto: todo. */
+    private class Scan(
+        val article: String,
+        val weight: String,
+        val info: List<String>,
+        var state: String,
+        var bad: Boolean
+    ) {
+        var open = false
+    }
 
     /** Solo en memoria: es la vista del turno, el registro real esta en el WMS. */
     private val scans = ArrayList<Scan>()
@@ -280,20 +288,24 @@ class OverlayController(
     private fun isSendMode(p: LabelProfile) =
         settings.sumMode && !p.isOwn && p.action == LabelProfile.Action.ENVIAR
 
-    private fun logScan(title: String, detail: String, state: String, bad: Boolean) {
-        scans += Scan(title, detail, state, bad)
-        render()
+    private fun logScan(parsed: ProfileEngine.Parsed, state: Int, bad: Boolean) {
+        val info = listOfNotNull(
+            parsed.article.trim().takeIf { it.isNotEmpty() }?.let { "Artículo: $it" },
+            parsed.weightText?.let { "Peso: $it kg" },
+            parsed.lot.trim().takeIf { it.isNotEmpty() }?.let { "Lote: $it" },
+            parsed.expiry.takeIf { it.isNotEmpty() }?.let { "Vence: " + Label.formatExpiry(it) },
+            "Etiqueta: ${parsed.code}",
+            parsed.output.takeIf { it.isNotEmpty() }?.let { "Al WMS: $it" }
+        )
+        val article = parsed.article.trim().ifEmpty { parsed.code.take(14) }
+        logScan(article, parsed.weightText?.let { "$it kg" }.orEmpty(), info, ctx.getString(state), bad)
     }
 
-    private fun scanDetail(parsed: ProfileEngine.Parsed): String = listOfNotNull(
-        parsed.lot.trim().takeIf { it.isNotEmpty() }?.let { "Lote $it" },
-        parsed.expiry.takeIf { it.isNotEmpty() }?.let { "vence " + Label.formatExpiry(it) }
-    ).joinToString(" · ")
-
-    private fun articleOf(parsed: ProfileEngine.Parsed): String {
-        val article = parsed.article.trim().ifEmpty { parsed.code.take(14) }
-        val kg = parsed.weightText?.let { " · $it kg" }.orEmpty()
-        return article + kg
+    private fun logScan(article: String, weight: String, info: List<String>, state: String, bad: Boolean) {
+        scans += Scan(article, weight, info, state, bad)
+        render()
+        // Lo recien escaneado queda arriba y a la vista.
+        linesScroll.post { linesScroll.scrollTo(0, 0) }
     }
 
     /** DataWedge rechazo el corte: el codigo seguira llegando al WMS. */
@@ -314,7 +326,7 @@ class OverlayController(
 
     /** Ningun perfil activo reconoce el codigo y la etiqueta propia esta apagada. */
     fun onNoProfile(code: String, profile: String) {
-        logScan(code.take(20), "", ctx.getString(R.string.envio_no_calza), bad = true)
+        logScan(code.take(14), "", listOf("Etiqueta: $code"), ctx.getString(R.string.envio_no_calza), bad = true)
         status(ctx.getString(R.string.sin_perfil, profile, code))
         buzz(BUZZ_DUP)
         if (settings.sound) Voice.say(Voice.Clip.SIN_PESO)
@@ -323,7 +335,7 @@ class OverlayController(
 
     /** Calzo el perfil por largo e inicio, pero un dato no se pudo leer. */
     fun onProfileError(code: String, profile: String, reason: String) {
-        logScan(code.take(20), reason, ctx.getString(R.string.envio_error), bad = true)
+        logScan(code.take(14), "", listOf("Etiqueta: $code", reason), ctx.getString(R.string.envio_error), bad = true)
         status(ctx.getString(R.string.perfil_error, profile, reason))
         buzz(BUZZ_DUP)
         if (settings.sound) Voice.say(Voice.Clip.SIN_PESO)
@@ -331,7 +343,7 @@ class OverlayController(
     }
 
     fun onSendFailed(parsed: ProfileEngine.Parsed) {
-        logScan(articleOf(parsed), scanDetail(parsed), ctx.getString(R.string.envio_sin_campo), bad = true)
+        logScan(parsed, R.string.envio_sin_campo, bad = true)
         status(ctx.getString(R.string.perfil_sin_campo, parsed.profile.name))
         buzz(BUZZ_DUP)
         wake()
@@ -345,7 +357,7 @@ class OverlayController(
             manual -> R.string.envio_peso_a_mano
             else -> R.string.envio_esperando_peso
         }
-        logScan(articleOf(parsed), scanDetail(parsed), ctx.getString(state), bad = false)
+        logScan(parsed, state, bad = false)
         status(
             when {
                 weight == null -> ctx.getString(R.string.perfil_enviada, profile)
@@ -591,12 +603,27 @@ class OverlayController(
             linesBox.addView(rowView("", ctx.getString(R.string.envio_vacio), "", false, false, null))
             return
         }
-        // El ultimo arriba; el numero es el orden de escaneo.
+        // El ultimo arriba; el numero es el orden de escaneo. Un toque abre
+        // o cierra el detalle: en 290 dp no cabe todo en un renglon.
         scans.withIndex().reversed().forEach { (i, s) ->
-            val right = listOf(s.detail, s.state).filter { it.isNotEmpty() }.joinToString(" · ")
-            linesBox.addView(rowView((i + 1).toString(), s.title, right, s.bad, false, null))
+            val row = rowView((if (s.open) "\u25BE " else "\u25B8 ") + (i + 1), s.article, s.weight, s.bad, false, null)
+            row.setOnClickListener {
+                s.open = !s.open
+                render()
+                wake()
+            }
+            linesBox.addView(row)
+            if (s.open) {
+                linesBox.addView(TextView(ctx).apply {
+                    text = (s.info + "Estado: ${s.state}").joinToString("\n")
+                    textSize = 12f
+                    setTextColor(ctx.getColor(if (s.bad) R.color.amber else R.color.dim))
+                    setTextIsSelectable(true)
+                    val pad = (8 * ctx.resources.displayMetrics.density).toInt()
+                    setPadding(pad * 2, 0, pad, pad)
+                })
+            }
         }
-        linesScroll.post { linesScroll.scrollTo(0, 0) }
     }
 
     private fun renderTargetLine(target: Double, state: Target.State) {

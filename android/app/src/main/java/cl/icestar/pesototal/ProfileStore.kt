@@ -90,11 +90,13 @@ object ProfileStore {
             shelfDays = o.sliceOf("diasVida"),
             expiry = o.sliceOf("vence"),
             expiryFormat = o.optString("venceFormato", "yyMMdd"),
-            // ponytail: perfiles guardados antes de quitar #21 + serie.
-            template = o.optString("plantilla").replace("#21{serie:20}", ""),
+            // ponytail: perfiles guardados con plantillas de fabrica anteriores.
+            template = o.optString("plantilla").replace("#21{serie:20}", "")
+                .let { if (it == "02{articulo:014}17{vence}10{lote:20}") "#$it" else it },
             omit = o.optString("omitir"),
             decimalComma = o.optBoolean("comaDecimal"),
-            weightScreenText = o.optString("pantallaPeso", "peso")
+            weightScreenText = o.optString("pantallaPeso", LabelProfile.SCREEN_DEFAULT)
+                .let { if (it == "peso") LabelProfile.SCREEN_DEFAULT else it }
         )
     }
 }

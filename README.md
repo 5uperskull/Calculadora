@@ -282,21 +282,21 @@ La burbuja trabaja con **un solo perfil a la vez**, que el operario cambia en la
 
 En modo **SUMA**, una etiqueta que no calza con el perfil elegido (largo o inicio distintos) se rechaza con aviso; en modo WMS la pistola escribe directo, como siempre.
 
-Con un perfil que **envía**, la burbuja deja de ser una suma: sin objetivo, sin insertar ni teclado. La pastilla dice cuántas cajas se enviaron, y al abrirla se ve cada escaneo (artículo, peso, lote, vencimiento y cómo terminó: peso escrito, error del WMS, no calza…). *Reiniciar* limpia esa lista; cambiar de perfil también.
+Con un perfil que **envía**, la burbuja deja de ser una suma: sin objetivo, sin insertar ni teclado. La pastilla dice cuántas cajas se enviaron, y al abrirla se ve cada escaneo con artículo y peso; un toque lo despliega con lote, vencimiento, etiqueta original, lo enviado al WMS y cómo terminó (peso escrito, error del WMS, no calza…). *Reiniciar* limpia esa lista; cambiar de perfil también.
 
 Un perfil de cliente hace una de dos cosas:
 
 - **Sumar el peso** en la burbuja.
-- **Enviar al WMS**: arma el código con la plantilla, lo escribe en el campo con el cursor y confirma con Enter. Si la etiqueta trae peso, espera hasta 4 s la pantalla del peso (la reconoce por su texto, por defecto "peso") y lo escribe con Enter. Si el WMS muestra un error ("no existe", "mal formateada", "error"…) **no escribe el peso** y avisa. Con **Peso manual (respaldo)** encendido, solo envía el código y la burbuja muestra el peso para teclearlo.
+- **Enviar al WMS**: arma el código con la plantilla, lo escribe en el campo con el cursor y confirma con Enter. Si la etiqueta trae peso, espera hasta 4 s la pantalla del peso (la reconoce por su texto, por defecto "Introduzca peso") y lo escribe con Enter. Si el WMS muestra un error ("no existe", "mal formateada", "error"…) **no escribe el peso** y avisa. Con **Peso manual (respaldo)** encendido, solo envía el código y la burbuja muestra el peso para teclearlo.
 
 Se crean y editan en *Configuración avanzada → Perfiles de etiquetas de clientes*; cada campo del formulario trae su explicación. **Probar** muestra lo que se leería con una etiqueta real. *Compartir perfiles* / *Pegar perfiles copiados* los pasan de un terminal a otro.
 
 Plantilla: `{articulo}` `{lote}` `{vence}` (AAMMDD) `{peso}` `{codigo}`. `{lote:20}` rellena con espacios a la izquierda hasta 20; `{articulo:014}` con ceros hasta 14. `{codigo}` es la etiqueta original menos los caracteres de **Omitir** (ej. `1-4, 20`). Ejemplo de fábrica, Minerva (51 dígitos, empieza con `3000`):
 
 ```text
-02{articulo:014}17{vence}10{lote:20}
+#02{articulo:014}17{vence}10{lote:20}
 300069800701300859400100124010273804112026060000800
-→ 02000004001001241727010310            04112026   peso 27.38
+→ #02000004001001241727010310            04112026   peso 27.38
 ```
 
 Enviar no suma: no hay aviso de duplicado ni de artículo incorrecto, ni cuenta en la burbuja. El Enter automático necesita Android 11 o superior.

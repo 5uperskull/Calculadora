@@ -32,7 +32,8 @@ class ProfileStoreTest {
     fun `perfil guardado con 21 y serie pierde ese tramo`() {
         val viejo = """[{"id":"minerva51","nombre":"M","largo":51,"inicio":"3000",
             "plantilla":"#21{serie:20}02{articulo:014}17{vence}10{lote:20}"}]"""
-        assertEquals("02{articulo:014}17{vence}10{lote:20}", ProfileStore.decode(viejo).first().template)
+        assertEquals("#02{articulo:014}17{vence}10{lote:20}", ProfileStore.decode(viejo).first().template)
+        assertEquals(LabelProfile.SCREEN_DEFAULT, ProfileStore.decode(viejo).first().weightScreenText)
     }
 
     @Test

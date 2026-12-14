@@ -40,7 +40,7 @@ data class LabelProfile(
     /** El WMS recibe el peso con coma decimal en vez de punto. */
     val decimalComma: Boolean = false,
     /** Texto que aparece en la pantalla del WMS donde se pide el peso. */
-    val weightScreenText: String = "peso"
+    val weightScreenText: String = SCREEN_DEFAULT
 ) {
     enum class Action { SUMAR, ENVIAR }
 
@@ -51,6 +51,9 @@ data class LabelProfile(
     companion object {
         /** El perfil de siempre: etiqueta propia 92 + peso, que suma. */
         const val OWN_ID = "propia"
+
+        /** Lo que dice Easy WMS en la pantalla donde pide el peso. */
+        const val SCREEN_DEFAULT = "Introduzca peso"
 
         fun own() = LabelProfile(
             id = OWN_ID,
@@ -73,7 +76,7 @@ data class LabelProfile(
             lot = Slice(35, 8),
             lotDateFormat = "ddMMyyyy",
             shelfDays = Slice(43, 3),
-            template = "02{articulo:014}17{vence}10{lote:20}"
+            template = "#02{articulo:014}17{vence}10{lote:20}"
         )
     }
 }

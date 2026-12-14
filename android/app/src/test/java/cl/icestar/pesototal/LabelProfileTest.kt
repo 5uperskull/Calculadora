@@ -16,7 +16,7 @@ class LabelProfileTest {
 
     @Test
     fun `minerva arma el codigo sin 21 ni serie`() {
-        assertEquals("02000004001001241727010310            04112026", ok(minerva, etiqueta).output)
+        assertEquals("#02000004001001241727010310            04112026", ok(minerva, etiqueta).output)
     }
 
     @Test
