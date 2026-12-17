@@ -60,7 +60,7 @@ private fun Context.section(value: String) =
 /** Titulo de un campo y, debajo, para que sirve. */
 private fun Context.title(col: LinearLayout, name: String, help: String) {
     col.addView(label(name, 14f, R.color.corp_navy, bold = true).apply { setPadding(0, dp(12), 0, 0) })
-    col.addView(label(help, 12f, R.color.corp_muted))
+    if (help.isNotEmpty()) col.addView(label(help, 12f, R.color.corp_muted))
 }
 
 private fun Context.button(value: String, primary: Boolean, onClick: () -> Unit) =
@@ -87,6 +87,27 @@ private fun Context.input(hint: String, value: String, numeric: Boolean = false,
         if (mono) typeface = Typeface.MONOSPACE
         layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(6) }
     }
+
+/** Dos campos lado a lado: desde/largo, prefijo/sufijo. */
+private fun Context.pair(col: LinearLayout, left: EditText, right: EditText) {
+    val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+    row.addView(left, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(8) })
+    row.addView(right, LinearLayout.LayoutParams(0, WRAP, 1f))
+    col.addView(row)
+}
+
+private fun Context.cardBox(): LinearLayout = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    setBackgroundResource(R.drawable.bg_card_light)
+    setPadding(dp(12), dp(4), dp(12), dp(12))
+    layoutParams = LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(10) }
+}
+
+private fun EditText.int(default: Int = 0) = text.toString().trim().toIntOrNull() ?: default
+
+private fun EditText.str() = text.toString().trim()
+
+private fun num(v: Int) = if (v == 0) "" else v.toString()
 
 private fun Context.toast(value: String) = Toast.makeText(this, value, Toast.LENGTH_LONG).show()
 
@@ -148,8 +169,8 @@ class ProfilesActivity : AppCompatActivity() {
             parts += "Suma el peso de la etiqueta 92 (lo de siempre)"
         } else {
             parts += if (p.action == LabelProfile.Action.ENVIAR) "Envía al WMS" else "Suma el peso"
-            if (p.length > 0) parts += "${p.length} caracteres"
-            if (p.prefix.isNotEmpty()) parts += "empieza con ${p.prefix}"
+            parts += if (p.formats.size == 1) "1 tipo de etiqueta" else "${p.formats.size} tipos de etiqueta"
+            if (p.variants.isNotEmpty()) parts += "${p.variants.size} variante(s)"
         }
         return parts.joinToString(" · ")
     }
@@ -196,21 +217,19 @@ class ProfileEditActivity : AppCompatActivity() {
     private lateinit var s: Settings
     private lateinit var profileId: String
     private var existing: LabelProfile? = null
+    private var activeVariant = -1
 
     private lateinit var name: EditText
     private lateinit var chip: EditText
     private lateinit var sum: RadioButton
-    private lateinit var length: EditText
-    private lateinit var prefix: EditText
-    private val slices = LinkedHashMap<String, Pair<EditText, EditText>>()
-    private lateinit var weightLast: EditText
-    private lateinit var weightDecimals: EditText
+    private lateinit var formatsBox: LinearLayout
+    private val formatForms = mutableListOf<FormatForm>()
     private lateinit var comma: CheckBox
-    private lateinit var lotFormat: EditText
-    private lateinit var expiryFormat: EditText
     private lateinit var omit: EditText
     private lateinit var template: EditText
     private lateinit var screenText: EditText
+    private lateinit var variantsBox: LinearLayout
+    private val variantForms = mutableListOf<VariantForm>()
     private lateinit var test: EditText
     private lateinit var result: TextView
 
@@ -222,20 +241,21 @@ class ProfileEditActivity : AppCompatActivity() {
         existing = all.firstOrNull { it.id == wanted && !it.isOwn }
         val p = existing ?: LabelProfile(id = ProfileStore.newId(all), name = "")
         profileId = p.id
+        activeVariant = p.variant
 
         val (scroll, col) = page()
         col.addView(label(if (existing == null) "Nuevo perfil" else p.name, 22f, R.color.corp_navy, bold = true))
 
-        col.addView(section("CÓMO SE RECONOCE"))
+        col.addView(section("PERFIL"))
         title(col, "Nombre", "Cómo aparece en la burbuja y en sus avisos.")
-        name = input("Ej. Red Cárnica / Minerva 51", p.name).also { col.addView(it) }
+        name = input("Ej. Cárnicos", p.name).also { col.addView(it) }
 
         title(
             col, "Texto del botón de la burbuja",
             "Lo que dice el botón de modo de la burbuja cuando este perfil está en uso, en vez de SUMA. " +
                 "Hasta 8 caracteres. Vacío = las primeras letras del nombre."
         )
-        chip = input("Ej. MIN51", p.chip, mono = true).apply {
+        chip = input("Ej. CARN", p.chip, mono = true).apply {
             filters = arrayOf(InputFilter.LengthFilter(8), InputFilter.AllCaps())
         }.also { col.addView(it) }
 
@@ -258,78 +278,28 @@ class ProfileEditActivity : AppCompatActivity() {
         group.check(if (p.action == LabelProfile.Action.SUMAR) sum.id else send.id)
         col.addView(group)
 
-        title(
-            col, "Largo exacto",
-            "Cuántos caracteres tiene la etiqueta. Si se escanea una de otro largo, la burbuja la rechaza. " +
-                "Vacío = no se revisa el largo."
-        )
-        length = input("Ej. 51", num(p.length), numeric = true).also { col.addView(it) }
-
-        title(
-            col, "Empieza con",
-            "Caracteres fijos con que empiezan siempre las etiquetas de este cliente. Evita confundirlas " +
-                "con otras del mismo largo. Vacío = no se revisa."
-        )
-        prefix = input("Ej. 3000", p.prefix, mono = true).also { col.addView(it) }
-
-        col.addView(section("DÓNDE ESTÁ CADA DATO EN LA ETIQUETA"))
+        col.addView(section("TIPOS DE ETIQUETA"))
         col.addView(
             label(
-                "Desde = número del primer carácter del dato (el primero de la etiqueta es 1). " +
-                    "Largo = cuántos caracteres ocupa. Deja vacío lo que la etiqueta no trae. " +
-                    "Usa «Probar» abajo para comprobarlo.",
+                "Un cliente puede traer etiquetas distintas. Cada escaneo se compara con los tipos de arriba " +
+                    "hacia abajo; manda el primero que calce por largo e inicio.",
                 12f, R.color.corp_muted
             )
         )
-        sliceRow(col, "articulo", "Artículo", "Código del producto. Va en {articulo} y agrupa la suma.", p.article)
-        sliceRow(col, "peso", "Peso", "Tramo donde viene el peso, sin coma ni punto.", p.weight)
-        sliceRow(col, "lote", "Lote", "Va en {lote}. Si es una fecha, sirve para calcular el vencimiento.", p.lot)
-        sliceRow(
-            col, "diasVida", "Días de vida útil",
-            "Días que dura el producto desde la fecha del lote. Con esto se calcula el vencimiento.", p.shelfDays
-        )
-        sliceRow(
-            col, "vence", "Vencimiento escrito",
-            "Solo si la etiqueta trae la fecha de vencimiento. Si está, manda sobre lote + días.", p.expiry
-        )
-
-        col.addView(section("PESO"))
-        title(
-            col, "Tomar solo los últimos dígitos",
-            "Si el tramo del peso trae ceros o datos de relleno adelante, toma solo los últimos N. " +
-                "Ej.: tramo 0102738 con 5 = 02738. Vacío = todo el tramo."
-        )
-        weightLast = input("Ej. 5", num(p.weightLastDigits), numeric = true).also { col.addView(it) }
-        title(col, "Decimales", "Cuántos de esos dígitos son decimales. 02738 con 2 = 27,38 kg.")
-        weightDecimals = input("Ej. 2", p.weightDecimals.toString(), numeric = true).also { col.addView(it) }
-        comma = CheckBox(this).apply {
-            text = "El WMS recibe el peso con coma (27,38) en vez de punto (27.38)"
-            isChecked = p.decimalComma
-        }.also { col.addView(it) }
-
-        col.addView(section("FECHAS"))
-        title(
-            col, "Formato de la fecha del lote",
-            "Solo si el lote es una fecha. dd = día, MM = mes, yyyy = año con 4 dígitos, yy = con 2. " +
-                "Ej.: 04112026 es ddMMyyyy. Vacío = el lote no es fecha."
-        )
-        lotFormat = input("Ej. ddMMyyyy", p.lotDateFormat, mono = true).also { col.addView(it) }
-        title(
-            col, "Formato del vencimiento escrito",
-            "Cómo viene escrita la fecha de vencimiento en la etiqueta. Ej.: 270103 es yyMMdd. " +
-                "Al WMS siempre se envía como AAMMDD."
-        )
-        expiryFormat = input("Ej. yyMMdd", p.expiryFormat, mono = true).also { col.addView(it) }
+        formatsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(formatsBox)
+        p.formats.forEach { addFormat(it) }
+        col.addView(button("Agregar tipo de etiqueta", primary = false) { addFormat(LabelFormat()) })
 
         col.addView(section("LO QUE RECIBE EL WMS"))
         title(
             col, "Plantilla",
             "Texto exacto que se escribe en el WMS. Lo que está fuera de llaves se copia tal cual " +
-                "(ej. 02, 17 y 10 son identificadores GS1). Datos: {articulo} {lote} {vence} {peso} {codigo}. " +
+                "(ej. #02, 10 y 17 son identificadores GS1). Datos: {articulo} {lote} {vence} {peso} {codigo}. " +
                 "{articulo:014} rellena con ceros a la izquierda hasta 14; {lote:20} rellena con espacios hasta 20. " +
-                "{codigo} es la etiqueta original completa, menos lo que se omita abajo."
+                "{vence} sale como AAMMDD. {codigo} es la etiqueta original completa, menos lo que se omita abajo."
         )
-        template = input("Ej. #02{articulo:014}17{vence}10{lote:20}", p.template, mono = true)
+        template = input("Ej. #02{articulo:014}10{lote:20}17{vence}", p.template, mono = true)
             .also { col.addView(it) }
         title(
             col, "Omitir caracteres de la etiqueta",
@@ -337,17 +307,36 @@ class ProfileEditActivity : AppCompatActivity() {
                 "usa guion para un rango. Ej.: 1-4, 20 quita los 4 primeros y el carácter 20."
         )
         omit = input("Ej. 1-4, 20", p.omit, mono = true).also { col.addView(it) }
+        comma = CheckBox(this).apply {
+            text = "El WMS recibe el peso con coma (27,38) en vez de punto (27.38)"
+            isChecked = p.decimalComma
+        }.also { col.addView(it) }
         title(
             col, "Texto de la pantalla del peso",
-            "Palabra que aparece en la pantalla del WMS donde se pide el peso. La app espera a verla " +
+            "Palabras que aparecen en la pantalla del WMS donde se pide el peso. La app espera a verlas " +
                 "para escribir el peso. Vacío = escribe el peso apenas cambia el campo."
         )
         screenText = input("Ej. Introduzca peso", p.weightScreenText).also { col.addView(it) }
 
+        col.addView(section("VARIANTES: PREFIJOS Y SUFIJOS"))
+        col.addView(
+            label(
+                "Juegos de prefijos y sufijos que se agregan a los datos antes de armar la plantilla. " +
+                    "No son perfiles nuevos: el operario los alterna en la burbuja con el botón «Variante». " +
+                    "Ej.: «Lote con AC» pone AC delante del lote.",
+                12f, R.color.corp_muted
+            )
+        )
+        variantsBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(variantsBox)
+        p.variants.forEach { addVariant(it) }
+        col.addView(button("Agregar variante", primary = false) { addVariant(LabelProfile.Variant("")) })
+
         col.addView(section("PROBAR CON UNA ETIQUETA"))
         col.addView(
             label(
-                "Escanea o pega una etiqueta real para ver qué se leería y qué recibiría el WMS. No envía nada.",
+                "Escanea o pega una etiqueta real para ver qué se leería y qué recibiría el WMS. No envía nada. " +
+                    "También sirve el texto bajo el código de barras, con paréntesis: (92)1000282(3103)019500…",
                 12f, R.color.corp_muted
             )
         )
@@ -364,67 +353,256 @@ class ProfileEditActivity : AppCompatActivity() {
         setContentView(scroll)
     }
 
-    private fun num(v: Int) = if (v == 0) "" else v.toString()
+    // ------------------------------------------------------ tipos de etiqueta
 
-    private fun sliceRow(col: LinearLayout, key: String, name: String, help: String, current: LabelProfile.Slice?) {
-        title(col, name, help)
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val from = input("Desde", current?.start?.toString().orEmpty(), numeric = true)
-        val len = input("Largo", current?.len?.toString().orEmpty(), numeric = true)
-        row.addView(from, LinearLayout.LayoutParams(0, WRAP, 1f).apply { marginEnd = dp(8) })
-        row.addView(len, LinearLayout.LayoutParams(0, WRAP, 1f))
-        col.addView(row)
-        slices[key] = from to len
+    private inner class FormatForm(f: LabelFormat) {
+        val card = cardBox()
+        private val formatName: EditText
+        private val gs1: RadioButton
+        private val length: EditText
+        private val prefix: EditText
+        private val slices = LinkedHashMap<String, Pair<EditText, EditText>>()
+        private val weightLast: EditText
+        private val weightDecimals: EditText
+        private val lotFormat: EditText
+        private val expiryFormat: EditText
+        private val gs1Article: EditText
+        private val gs1Lot: EditText
+
+        init {
+            val ctx = this@ProfileEditActivity
+            title(card, "Nombre del tipo", "Solo para reconocerlo aquí. Ej.: caja, canastilla, GS1.")
+            formatName = input("Ej. Caja", f.name).also { card.addView(it) }
+
+            title(card, "Cómo se leen los datos", "")
+            val byPos = RadioButton(ctx).apply {
+                text = "Por posiciones (desde / largo)"
+                id = View.generateViewId()
+            }
+            gs1 = RadioButton(ctx).apply {
+                text = "GS1 estándar: (92) artículo, (310n) peso, (10) lote, (17) vence, en cualquier orden"
+                id = View.generateViewId()
+            }
+            val kind = RadioGroup(ctx)
+            kind.addView(byPos)
+            kind.addView(gs1)
+            card.addView(kind)
+
+            title(
+                card, "Largo exacto",
+                "Cuántos caracteres tiene la etiqueta. Si se escanea una de otro largo, este tipo no calza. " +
+                    "Vacío = no se revisa (en GS1 el largo cambia, déjalo vacío)."
+            )
+            length = input("Ej. 51", num(f.length), numeric = true).also { card.addView(it) }
+            title(
+                card, "Empieza con",
+                "Caracteres fijos con que empiezan siempre estas etiquetas. Ej.: 3000, o 92 en GS1. Vacío = no se revisa."
+            )
+            prefix = input("Ej. 92", f.prefix, mono = true).also { card.addView(it) }
+
+            // Por posiciones
+            val pos = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+            pos.addView(
+                label(
+                    "Desde = número del primer carácter del dato (el primero de la etiqueta es 1). " +
+                        "Largo = cuántos caracteres ocupa. Deja vacío lo que la etiqueta no trae.",
+                    12f, R.color.corp_muted
+                ).apply { setPadding(0, dp(12), 0, 0) }
+            )
+            sliceRow(pos, "articulo", "Artículo", "Código del producto. Va en {articulo} y agrupa la suma.", f.article)
+            sliceRow(pos, "peso", "Peso", "Tramo donde viene el peso, sin coma ni punto.", f.weight)
+            sliceRow(pos, "lote", "Lote", "Va en {lote}. Si es una fecha, sirve para calcular el vencimiento.", f.lot)
+            sliceRow(
+                pos, "diasVida", "Días de vida útil",
+                "Días que dura el producto desde la fecha del lote. Con esto se calcula el vencimiento.", f.shelfDays
+            )
+            sliceRow(
+                pos, "vence", "Vencimiento escrito",
+                "Solo si la etiqueta trae la fecha de vencimiento. Si está, manda sobre lote + días.", f.expiry
+            )
+            title(
+                pos, "Tomar solo los últimos dígitos del peso",
+                "Si el tramo del peso trae ceros o relleno adelante, toma solo los últimos N. " +
+                    "Ej.: tramo 0102738 con 5 = 02738. Vacío = todo el tramo."
+            )
+            weightLast = input("Ej. 5", num(f.weightLastDigits), numeric = true).also { pos.addView(it) }
+            title(pos, "Decimales del peso", "Cuántos de esos dígitos son decimales. 02738 con 2 = 27,38 kg.")
+            weightDecimals = input("Ej. 2", f.weightDecimals.toString(), numeric = true).also { pos.addView(it) }
+            title(
+                pos, "Formato de la fecha del lote",
+                "Solo si el lote es una fecha. dd = día, MM = mes, yyyy = año con 4 dígitos, yy = con 2. " +
+                    "Ej.: 04112026 es ddMMyyyy. Vacío = el lote no es fecha."
+            )
+            lotFormat = input("Ej. ddMMyyyy", f.lotDateFormat, mono = true).also { pos.addView(it) }
+            title(pos, "Formato del vencimiento escrito", "Cómo viene escrita la fecha de vencimiento. Ej.: 270103 es yyMMdd.")
+            expiryFormat = input("Ej. yyMMdd", f.expiryFormat, mono = true).also { pos.addView(it) }
+            card.addView(pos)
+
+            // GS1
+            val std = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+            std.addView(
+                label(
+                    "Los datos se buscan por su identificador. El peso usa los decimales que indica el (310n): " +
+                        "3103 = 3 decimales. El vencimiento sale del (17).",
+                    12f, R.color.corp_muted
+                ).apply { setPadding(0, dp(12), 0, 0) }
+            )
+            title(
+                std, "Largo del artículo (92) y del lote (10)",
+                "Solo se usan si el lector no manda el separador GS1. Ej.: artículo 1000282 = 7; lote 262235661R = 10."
+            )
+            gs1Article = input("Artículo", f.gs1ArticleLen.toString(), numeric = true)
+            gs1Lot = input("Lote", f.gs1LotLen.toString(), numeric = true)
+            pair(std, gs1Article, gs1Lot)
+            card.addView(std)
+
+            fun show(isGs1: Boolean) {
+                pos.visibility = if (isGs1) View.GONE else View.VISIBLE
+                std.visibility = if (isGs1) View.VISIBLE else View.GONE
+            }
+            kind.check(if (f.kind == LabelFormat.Kind.GS1) gs1.id else byPos.id)
+            show(f.kind == LabelFormat.Kind.GS1)
+            kind.setOnCheckedChangeListener { _, checked -> show(checked == gs1.id) }
+
+            val form = this
+            card.addView(button("Quitar este tipo", primary = false) {
+                formatsBox.removeView(card)
+                formatForms.remove(form)
+            })
+        }
+
+        private fun sliceRow(col: LinearLayout, key: String, fieldName: String, help: String, current: LabelProfile.Slice?) {
+            title(col, fieldName, help)
+            val from = input("Desde", current?.start?.toString().orEmpty(), numeric = true)
+            val len = input("Largo", current?.len?.toString().orEmpty(), numeric = true)
+            pair(col, from, len)
+            slices[key] = from to len
+        }
+
+        private fun slice(key: String): LabelProfile.Slice? {
+            val (from, len) = slices.getValue(key)
+            val start = from.int()
+            val size = len.int()
+            return if (start > 0 && size > 0) LabelProfile.Slice(start, size) else null
+        }
+
+        fun read() = LabelFormat(
+            name = formatName.str(),
+            kind = if (gs1.isChecked) LabelFormat.Kind.GS1 else LabelFormat.Kind.POSICIONES,
+            length = length.int(),
+            prefix = prefix.str(),
+            article = slice("articulo"),
+            weight = slice("peso"),
+            weightLastDigits = weightLast.int(),
+            weightDecimals = weightDecimals.int(2),
+            lot = slice("lote"),
+            lotDateFormat = lotFormat.str(),
+            shelfDays = slice("diasVida"),
+            expiry = slice("vence"),
+            expiryFormat = expiryFormat.str().ifEmpty { "yyMMdd" },
+            gs1ArticleLen = gs1Article.int(7),
+            gs1LotLen = gs1Lot.int(10)
+        )
     }
 
-    private fun int(e: EditText, default: Int = 0) = e.text.toString().trim().toIntOrNull() ?: default
-
-    private fun slice(key: String): LabelProfile.Slice? {
-        val (from, len) = slices.getValue(key)
-        val start = int(from)
-        val size = int(len)
-        return if (start > 0 && size > 0) LabelProfile.Slice(start, size) else null
+    private fun addFormat(f: LabelFormat) {
+        val form = FormatForm(f)
+        formatForms += form
+        formatsBox.addView(form.card)
     }
 
-    private fun read() = LabelProfile(
-        id = profileId,
-        name = name.text.toString().trim(),
-        chip = chip.text.toString().trim(),
-        action = if (sum.isChecked) LabelProfile.Action.SUMAR else LabelProfile.Action.ENVIAR,
-        length = int(length),
-        prefix = prefix.text.toString().trim(),
-        article = slice("articulo"),
-        weight = slice("peso"),
-        weightLastDigits = int(weightLast),
-        weightDecimals = int(weightDecimals, 2),
-        lot = slice("lote"),
-        lotDateFormat = lotFormat.text.toString().trim(),
-        shelfDays = slice("diasVida"),
-        expiry = slice("vence"),
-        expiryFormat = expiryFormat.text.toString().trim().ifEmpty { "yyMMdd" },
-        template = template.text.toString().trim(),
-        omit = omit.text.toString().trim(),
-        decimalComma = comma.isChecked,
-        weightScreenText = screenText.text.toString().trim()
-    )
+    // -------------------------------------------------------------- variantes
+
+    private inner class VariantForm(v: LabelProfile.Variant) {
+        val card = cardBox()
+        private val variantName: EditText
+        private val affixes = LinkedHashMap<String, Pair<EditText, EditText>>()
+
+        init {
+            title(card, "Nombre de la variante", "Lo que se ve en la burbuja al elegirla.")
+            variantName = input("Ej. Lote con AC", v.name).also { card.addView(it) }
+            affixRow("articulo", "Artículo", v.article)
+            affixRow("lote", "Lote", v.lot)
+            affixRow("vence", "Vencimiento", v.expiry)
+            affixRow("peso", "Peso", v.weight)
+            val form = this
+            card.addView(button("Quitar esta variante", primary = false) {
+                variantsBox.removeView(card)
+                variantForms.remove(form)
+            })
+        }
+
+        private fun affixRow(key: String, fieldName: String, a: LabelProfile.Affix) {
+            title(card, fieldName, "")
+            val pre = input("Prefijo", a.prefix, mono = true)
+            val suf = input("Sufijo", a.suffix, mono = true)
+            pair(card, pre, suf)
+            affixes[key] = pre to suf
+        }
+
+        private fun affix(key: String): LabelProfile.Affix {
+            val (pre, suf) = affixes.getValue(key)
+            // Sin trim: un espacio puede ser parte del prefijo.
+            return LabelProfile.Affix(pre.text.toString(), suf.text.toString())
+        }
+
+        fun read() = LabelProfile.Variant(
+            name = variantName.str(),
+            article = affix("articulo"),
+            lot = affix("lote"),
+            expiry = affix("vence"),
+            weight = affix("peso")
+        )
+    }
+
+    private fun addVariant(v: LabelProfile.Variant) {
+        val form = VariantForm(v)
+        variantForms += form
+        variantsBox.addView(form.card)
+    }
+
+    // ------------------------------------------------------------------- todo
+
+    private fun read(): LabelProfile {
+        val variants = variantForms.map { it.read() }
+        return LabelProfile(
+            id = profileId,
+            name = name.str(),
+            chip = chip.str(),
+            action = if (sum.isChecked) LabelProfile.Action.SUMAR else LabelProfile.Action.ENVIAR,
+            formats = formatForms.map { it.read() },
+            template = template.str(),
+            omit = omit.str(),
+            decimalComma = comma.isChecked,
+            weightScreenText = screenText.str(),
+            variants = variants,
+            variant = activeVariant.takeIf { it in variants.indices } ?: -1
+        )
+    }
 
     private fun runTest() {
         val p = read()
-        val code = WeightParser.clean(test.text.toString())
+        val code = test.text.toString().trim()
         if (code.isEmpty()) {
             result.text = "Escanea o pega una etiqueta primero."
             return
         }
-        if (!ProfileEngine.matches(p, code)) {
-            val why = mutableListOf("No calza con este perfil.", "Largo leído: ${code.length}")
-            if (p.length > 0) why += "El perfil pide largo ${p.length}"
-            if (p.prefix.isNotEmpty()) why += "Empieza con ${code.take(p.prefix.length)}; el perfil pide ${p.prefix}"
+        val f = ProfileEngine.formatFor(p, code)
+        if (f == null) {
+            val plain = ProfileEngine.plainOf(code)
+            val why = mutableListOf("No calza con ningún tipo de etiqueta.", "Largo leído: ${plain.length}")
+            p.formats.forEachIndexed { i, t ->
+                val tag = t.name.ifBlank { "Tipo ${i + 1}" }
+                why += "$tag pide" + (if (t.length > 0) " largo ${t.length}" else "") +
+                    (if (t.prefix.isNotEmpty()) " e inicio ${t.prefix} (lee ${plain.take(t.prefix.length)})" else "")
+            }
             result.text = why.joinToString("\n")
             return
         }
         result.text = try {
-            val r = ProfileEngine.parse(p, code)
-            val lines = mutableListOf<String>()
+            val r = ProfileEngine.parse(p, f, code)
+            val lines = mutableListOf("Tipo:      " + f.name.ifBlank { "Tipo ${p.formats.indexOf(f) + 1}" })
+            p.activeVariant?.let { lines += "Variante:  ${it.name}" }
             if (r.article.isNotEmpty()) lines += "Artículo:  ${r.article}"
             r.weightText?.let { lines += "Peso:      $it kg" }
             if (r.lot.isNotEmpty()) lines += "Lote:      ${r.lot}"

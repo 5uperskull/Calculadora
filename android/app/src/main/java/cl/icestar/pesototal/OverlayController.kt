@@ -57,6 +57,7 @@ class OverlayController(
     private val targetLine: TextView = root.findViewById(R.id.targetLine)
     private val profileLine: TextView = root.findViewById(R.id.profileLine)
     private val profilePicker: LinearLayout = root.findViewById(R.id.profilePicker)
+    private val variantLine: TextView = root.findViewById(R.id.variantLine)
 
     /** Lo llena el servicio: apagar la burbuja es apagar el servicio. */
     var onExit: (() -> Unit)? = null
@@ -411,6 +412,7 @@ class OverlayController(
         pill.setOnTouchListener(DragTouch())
         modeChip.setOnClickListener { toggleMode() }
         profileLine.setOnClickListener { openPicker() }
+        variantLine.setOnClickListener { nextVariant() }
         btnInsert.setOnClickListener { insert() }
         root.findViewById<Button>(R.id.btnUndo).setOnClickListener {
             if (!tally.undo()) status(ctx.getString(R.string.nada_que_deshacer))
@@ -470,6 +472,7 @@ class OverlayController(
         add(ctx.getString(R.string.perfil_volver)) { closePicker() }
         profilePicker.visibility = View.VISIBLE
         profileLine.visibility = View.GONE
+        variantLine.visibility = View.GONE
         summaryView.visibility = View.GONE
         linesScroll.visibility = View.GONE
         primaryRow.visibility = View.GONE
@@ -481,6 +484,7 @@ class OverlayController(
     private fun closePicker() {
         profilePicker.visibility = View.GONE
         profileLine.visibility = View.VISIBLE
+        renderVariant(settings.activeProfile)
         summaryView.visibility = View.VISIBLE
         linesScroll.visibility = View.VISIBLE
         primaryRow.visibility = View.VISIBLE
@@ -497,6 +501,28 @@ class OverlayController(
         wake()
     }
 
+    /** Sin variante, luego cada una en orden, y vuelta a sin variante. */
+    private fun nextVariant() {
+        val p = settings.activeProfile
+        if (p.variants.isEmpty()) return
+        val next = if (p.variant + 1 >= p.variants.size) -1 else p.variant + 1
+        settings.profiles = settings.profiles.map { if (it.id == p.id) it.copy(variant = next) else it }
+        render()
+        buzz(BUZZ_OK)
+        wake()
+    }
+
+    private fun renderVariant(p: LabelProfile) {
+        variantLine.visibility = if (p.variants.isEmpty()) View.GONE else View.VISIBLE
+        variantLine.text = ctx.getString(
+            R.string.variante_burbuja,
+            p.activeVariant?.name ?: ctx.getString(R.string.variante_ninguna)
+        )
+        // Con variante en uso resalta igual que el perfil: el operario la ve.
+        variantLine.setBackgroundResource(if (p.activeVariant != null) R.drawable.bg_group_on else R.drawable.bg_button)
+        variantLine.setTextColor(ctx.getColor(if (p.activeVariant != null) R.color.amber else R.color.ice))
+    }
+
     /** Lo que dice el boton de modo en SUMA: el texto del perfil en uso. */
     private fun chipLabel(p: LabelProfile): String =
         p.chip.ifBlank { if (p.isOwn) ctx.getString(R.string.modo_suma) else p.name.take(6) }.uppercase()
@@ -504,6 +530,7 @@ class OverlayController(
     private fun render() {
         val profile = settings.activeProfile
         profileLine.text = ctx.getString(R.string.perfil_burbuja, profile.name)
+        if (profilePicker.visibility != View.VISIBLE) renderVariant(profile)
         val send = isSendMode(profile)
         targetLine.visibility = if (send) View.GONE else View.VISIBLE
         btnInsert.visibility = if (send) View.GONE else View.VISIBLE

@@ -58,6 +58,8 @@ En la burbuja, con el WMS al frente, mantén pulsada la línea Objetivo del pane
     <string name="sin_perfil">No es etiqueta de %1$s: %2$s</string>
     <string name="perfil_error">%1$s: %2$s</string>
     <string name="perfil_burbuja">⚙  Perfil: %1$s</string>
+    <string name="variante_burbuja">⇄  Variante: %1$s</string>
+    <string name="variante_ninguna">sin prefijos</string>
     <string name="perfil_volver">Volver</string>
     <string name="envio_pastilla">%1$d enviadas</string>
     <string name="envio_resumen">Enviadas: %1$d · con problema: %2$d</string>

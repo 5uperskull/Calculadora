@@ -72,6 +72,21 @@
             android:textSize="16sp"
             android:textStyle="bold" />
 
+        <!-- Variante de prefijos y sufijos: un toque pasa a la siguiente. -->
+        <TextView
+            android:id="@+id/variantLine"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:background="@drawable/bg_button"
+            android:gravity="center_vertical"
+            android:minHeight="44dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:textColor="@color/ice"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
         <LinearLayout
             android:id="@+id/profilePicker"
             android:layout_width="match_parent"

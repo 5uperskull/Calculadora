@@ -7,15 +7,22 @@ import org.junit.Test
 class ProfileStoreTest {
 
     @Test
-    fun `de fabrica trae Minerva y la suma de pesos al final`() {
+    fun `de fabrica trae Minerva, Carnicos y SUMA al final`() {
         val list = ProfileStore.decode("")
-        assertEquals(listOf("minerva51", LabelProfile.OWN_ID), list.map { it.id })
+        assertEquals(listOf("minerva51", "carnicos", LabelProfile.OWN_ID), list.map { it.id })
+        assertEquals("SUMA", list.last().name)
     }
 
     @Test
     fun `ida y vuelta por JSON no pierde nada`() {
         val original = listOf(
             LabelProfile.minerva().copy(chip = "XYZ", decimalComma = true, template = "{codigo}", omit = "1-4, 20"),
+            LabelProfile.carnicos().copy(
+                formats = LabelProfile.carnicos().formats + LabelProfile.minerva().formats,
+                variants = LabelProfile.carnicos().variants +
+                    LabelProfile.Variant("V", article = LabelProfile.Affix("A", "Z"), weight = LabelProfile.Affix(suffix = " kg")),
+                variant = 1
+            ),
             LabelProfile.own()
         )
         assertEquals(original, ProfileStore.decode(ProfileStore.encode(original)))
@@ -34,6 +41,20 @@ class ProfileStoreTest {
             "plantilla":"#21{serie:20}02{articulo:014}17{vence}10{lote:20}"}]"""
         assertEquals("#02{articulo:014}17{vence}10{lote:20}", ProfileStore.decode(viejo).first().template)
         assertEquals(LabelProfile.SCREEN_DEFAULT, ProfileStore.decode(viejo).first().weightScreenText)
+    }
+
+    @Test
+    fun `perfil de antes queda con un solo tipo de etiqueta`() {
+        val viejo = """[{"id":"x","nombre":"Cliente X","largo":51,"inicio":"3000",
+            "articulo":{"desde":19,"largo":9},"pesoDecimales":2,"plantilla":"{articulo}"}]"""
+        val f = ProfileStore.decode(viejo).first().formats.single()
+        assertEquals(LabelFormat(length = 51, prefix = "3000", article = LabelProfile.Slice(19, 9)), f)
+    }
+
+    @Test
+    fun `variante fuera de rango queda sin variante`() {
+        val json = """[{"id":"x","nombre":"X","formatos":[{"tipo":"GS1","inicio":"92"}],"variante":3}]"""
+        assertEquals(-1, ProfileStore.decode(json).first().variant)
     }
 
     @Test

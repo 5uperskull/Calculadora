@@ -129,7 +129,15 @@ class Settings(ctx: Context) {
 
     /** Siempre con la etiqueta propia al final. Un JSON roto vuelve a fabrica. */
     var profiles: List<LabelProfile>
-        get() = ProfileStore.decodeOrDefaults(profilesJson)
+        get() {
+            val list = ProfileStore.decodeOrDefaults(profilesJson)
+            // Terminales que ya tenian perfiles reciben Carnicos una sola vez;
+            // si luego lo borran, no vuelve.
+            if (p.getBoolean("seedCarnicos", false)) return list
+            put("seedCarnicos", true)
+            if (profilesJson.isBlank() || list.any { it.id == "carnicos" }) return list
+            return (list + LabelProfile.carnicos()).also { profiles = it }
+        }
         set(v) {
             profilesJson = ProfileStore.encode(v)
         }

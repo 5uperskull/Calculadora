@@ -275,10 +275,15 @@ Dos cadenas distintas **nunca se suman juntas**. Al abrir la burbuja se ve una f
 
 ### Perfiles de etiquetas de clientes
 
-La burbuja trabaja con **un solo perfil a la vez**, que el operario cambia en la burbuja abierta con el botón *⚙ Perfil*: muestra la lista y se toca el que se quiere. En modo SUMA, el botón de modo dice el **texto del botón** del perfil en uso (ej. `MIN51`) en vez de SUMA; se configura en el perfil. Viene con dos:
+La burbuja trabaja con **un solo perfil a la vez**, que el operario cambia en la burbuja abierta con el botón *⚙ Perfil*: muestra la lista y se toca el que se quiere. En modo SUMA, el botón de modo dice el **texto del botón** del perfil en uso (ej. `MIN51`) en vez de SUMA; se configura en el perfil. Viene con tres:
 
-- **Suma de pesos (etiqueta propia 92)**: lo de siempre, suma el peso por artículo · lote · vencimiento.
+- **SUMA**: lo de siempre, suma el peso de la etiqueta propia 92 por artículo · lote · vencimiento. No se edita.
 - **Red Cárnica / Minerva 51**: transforma la etiqueta del cliente y la envía al WMS.
+- **Cárnicos**: etiqueta GS1 `(92)` artículo `(310n)` peso `(10)` lote `(17)` vence, en cualquier orden; envía `#02{articulo:014}10{lote:20}17{vence}` y espera la pantalla "Introduzca cantidad". Trae la variante *Lote con AC*, apagada.
+
+Un perfil puede tener **varios tipos de etiqueta**: cada escaneo se compara con los tipos en orden y manda el primero que calce por largo e inicio. Un tipo se lee **por posiciones** (desde / largo) o como **GS1**: los datos se buscan por su identificador y el peso usa los decimales del `(310n)` (`3103` = 3 decimales, `019500` = 19,500 kg). Si el lector no manda el separador GS1, el `(92)` y el `(10)` se cortan por el largo configurado en el tipo (7 y 10 por defecto).
+
+**Variantes**: juegos de prefijos y sufijos para artículo, lote, vencimiento y peso, que se aplican antes de rellenar la plantilla. No son otro perfil: si el perfil tiene variantes, la burbuja muestra el botón *⇄ Variante*, y cada toque pasa a la siguiente (y de vuelta a *sin prefijos*). La variante en uso queda resaltada y guardada.
 
 En modo **SUMA**, una etiqueta que no calza con el perfil elegido (largo o inicio distintos) se rechaza con aviso; en modo WMS la pistola escribe directo, como siempre.
 
@@ -291,12 +296,16 @@ Un perfil de cliente hace una de dos cosas:
 
 Se crean y editan en *Configuración avanzada → Perfiles de etiquetas de clientes*; cada campo del formulario trae su explicación. **Probar** muestra lo que se leería con una etiqueta real. *Compartir perfiles* / *Pegar perfiles copiados* los pasan de un terminal a otro.
 
-Plantilla: `{articulo}` `{lote}` `{vence}` (AAMMDD) `{peso}` `{codigo}`. `{lote:20}` rellena con espacios a la izquierda hasta 20; `{articulo:014}` con ceros hasta 14. `{codigo}` es la etiqueta original menos los caracteres de **Omitir** (ej. `1-4, 20`). Ejemplo de fábrica, Minerva (51 dígitos, empieza con `3000`):
+Plantilla: `{articulo}` `{lote}` `{vence}` (AAMMDD) `{peso}` `{codigo}`. `{lote:20}` rellena con espacios a la izquierda hasta 20; `{articulo:014}` con ceros hasta 14. `{codigo}` es la etiqueta original menos los caracteres de **Omitir** (ej. `1-4, 20`). Ejemplos de fábrica, Minerva (51 dígitos, empieza con `3000`) y Cárnicos (GS1):
 
 ```text
 #02{articulo:014}17{vence}10{lote:20}
 300069800701300859400100124010273804112026060000800
 → #02000004001001241727010310            04112026   peso 27.38
+
+#02{articulo:014}10{lote:20}17{vence}
+921000282310301950010262235661R17260602
+→ #020000000100028210          262235661R17260602   peso 19.500
 ```
 
 Enviar no suma: no hay aviso de duplicado ni de artículo incorrecto, ni cuenta en la burbuja. El Enter automático necesita Android 11 o superior.
